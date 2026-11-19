@@ -47,9 +47,26 @@ class ExperimentStore:
         return statement.replace("?", "%s") if self.database_url else statement
 
     def save(self, result: dict) -> None:
-        validate_result(result)
+        self.save_many([result])
+
+    def save_many(self, results: list[dict]) -> None:
+        for result in results:
+            validate_result(result)
         with self.connect() as conn:
-            self._save(conn, result)
+            for result in results:
+                self._save(conn, result)
+
+    def snapshot(self) -> list[dict]:
+        with self.connect() as conn:
+            rows = conn.execute(
+                "SELECT result_json FROM experiments ORDER BY experiment_id LIMIT 1001"
+            ).fetchall()
+        if len(rows) > 1000:
+            raise ValueError("archive supports at most 1000 experiments")
+        results = [json.loads(row["result_json"]) for row in rows]
+        for result in results:
+            validate_result(result)
+        return results
 
     def _save(self, conn, result: dict) -> None:
         conn.execute(

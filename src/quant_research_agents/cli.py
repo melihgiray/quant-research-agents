@@ -6,6 +6,7 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 
+from .archives import export_archive, import_archive
 from .comparison import compare_experiments
 from .diagnostics import diagnose
 from .evaluation import evaluate
@@ -73,6 +74,11 @@ def main() -> int:
     )
     summarize.add_argument("evaluation", type=Path)
     summarize.add_argument("--output", type=Path)
+    for name in ("export-experiments", "import-experiments"):
+        archive = commands.add_parser(
+            name, help="Transfer checked experiments using a JSON archive"
+        )
+        archive.add_argument("archive", type=Path)
     args = parser.parse_args()
     try:
         limits = (
@@ -84,7 +90,12 @@ def main() -> int:
             if args.command in {"demo", "run", "evaluate"}
             else None
         )
-        if args.command == "summarize":
+        if args.command in {"export-experiments", "import-experiments"}:
+            operation = export_archive if args.command == "export-experiments" else import_archive
+            result = operation(
+                ExperimentStore(args.workspace, os.getenv("DATABASE_URL")), args.archive
+            )
+        elif args.command == "summarize":
             result = summarize_evaluation(json.loads(args.evaluation.read_text()))
             if args.output:
                 args.output.parent.mkdir(parents=True, exist_ok=True)
