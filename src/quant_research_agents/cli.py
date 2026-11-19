@@ -64,6 +64,7 @@ def main() -> int:
     )
     retrieval.add_argument("--cases", type=Path, default=Path("evals/retrieval_cases.json"))
     retrieval.add_argument("--corpus", type=Path)
+    retrieval.add_argument("--min-score", type=float, default=0)
     retrieval.add_argument("--k", type=int, default=3)
     retrieval.add_argument("--output", type=Path)
     verify = commands.add_parser(
@@ -205,6 +206,7 @@ def main() -> int:
                 json.loads(args.cases.read_text()),
                 index=EvidenceIndex.from_file(args.corpus) if args.corpus else None,
                 k=args.k,
+                min_score=args.min_score,
             )
             if args.output:
                 args.output.parent.mkdir(parents=True, exist_ok=True)
