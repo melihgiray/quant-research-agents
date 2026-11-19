@@ -47,3 +47,22 @@ def test_duplicate_document_ids_rejected_and_empty_index_abstains():
     with pytest.raises(ValueError, match="unique"):
         EvidenceIndex([note(), note()])
     assert EvidenceIndex([]).search("momentum") == []
+
+
+def test_load_local_corpus_never_fetches_sources(tmp_path, monkeypatch):
+    import json
+    import socket
+
+    def forbid_network(*args, **kwargs):
+        raise AssertionError("unexpected network call")
+
+    monkeypatch.setattr(socket, "create_connection", forbid_network)
+    path = tmp_path / "corpus.json"
+    path.write_text(json.dumps([note()]))
+    index = EvidenceIndex.from_file(path)
+    assert index.search("momentum")[0]["id"] == "one"
+    assert index.describe()["documents"] == 1
+    for raw in ({"documents": [note()]}, [], [note()] * 1001):
+        path.write_text(json.dumps(raw))
+        with pytest.raises(ValueError, match="1 to 1000"):
+            EvidenceIndex.from_file(path)

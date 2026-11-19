@@ -15,6 +15,7 @@ from .evaluation import evaluate
 from .evaluation_summary import summarize_evaluation
 from .local_research import save_registered
 from .models import ExperimentConfig, RunLimits
+from .retrieval import EvidenceIndex
 from .retrieval_evaluation import evaluate_retrieval
 from .runtime import DEFAULT_REQUEST, run_research
 from .store import ExperimentStore
@@ -62,6 +63,7 @@ def main() -> int:
         "evaluate-retrieval", help="Score retrieval without model calls"
     )
     retrieval.add_argument("--cases", type=Path, default=Path("evals/retrieval_cases.json"))
+    retrieval.add_argument("--corpus", type=Path)
     retrieval.add_argument("--k", type=int, default=3)
     retrieval.add_argument("--output", type=Path)
     verify = commands.add_parser(
@@ -108,6 +110,10 @@ def main() -> int:
     sweep = commands.add_parser("sweep", help="Run a bounded offline parameter sensitivity study")
     sweep.add_argument("--dataset", required=True)
     sweep.add_argument("--configs", type=Path, required=True)
+    corpus = commands.add_parser(
+        "inspect-corpus", help="Validate a local evidence corpus and report its fingerprint"
+    )
+    corpus.add_argument("corpus", type=Path)
     args = parser.parse_args()
     try:
         limits = (
@@ -119,7 +125,9 @@ def main() -> int:
             if args.command in {"demo", "run", "evaluate"}
             else None
         )
-        if args.command == "sweep":
+        if args.command == "inspect-corpus":
+            result = EvidenceIndex.from_file(args.corpus).describe()
+        elif args.command == "sweep":
             if args.configs.stat().st_size > 100_000:
                 raise ValueError("configuration file exceeds the 100 KB limit")
             result = run_sweep(
@@ -174,7 +182,11 @@ def main() -> int:
         elif args.command == "verify":
             result = verify_report(args.report)
         elif args.command == "evaluate-retrieval":
-            result = evaluate_retrieval(json.loads(args.cases.read_text()), k=args.k)
+            result = evaluate_retrieval(
+                json.loads(args.cases.read_text()),
+                index=EvidenceIndex.from_file(args.corpus) if args.corpus else None,
+                k=args.k,
+            )
             if args.output:
                 args.output.parent.mkdir(parents=True, exist_ok=True)
                 args.output.write_text(json.dumps(result, indent=2, allow_nan=False))

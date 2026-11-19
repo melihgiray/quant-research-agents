@@ -5,6 +5,7 @@ import math
 import re
 from collections import Counter
 from importlib.resources import files
+from pathlib import Path
 
 from .evidence import EvidenceDocument, content_digest
 
@@ -31,6 +32,24 @@ class EvidenceIndex:
         self.lengths = [sum(t.values()) for t in self.tokens]
         self.average = sum(self.lengths) / max(len(self.lengths), 1)
         self.df = Counter(word for tokens in self.tokens for word in tokens)
+
+    @classmethod
+    def from_file(cls, path: Path):
+        if path.stat().st_size > 10_000_000:
+            raise ValueError("evidence corpus exceeds the 10 MB limit")
+        raw = json.loads(path.read_text(encoding="utf-8"))
+        if not isinstance(raw, list) or not 1 <= len(raw) <= 1000:
+            raise ValueError("evidence corpus requires 1 to 1000 documents")
+        return cls(raw)
+
+    def describe(self) -> dict:
+        return {
+            "documents": len(self._documents),
+            "corpus_sha256": self.corpus_sha256,
+            "document_ids": [document["id"] for document in self._documents],
+            "retriever": "bm25",
+            "limits": "References and fingerprints identify content; they do not establish accuracy or citation entailment. Source URLs are never fetched.",
+        }
 
     @property
     def documents(self) -> list[dict]:
