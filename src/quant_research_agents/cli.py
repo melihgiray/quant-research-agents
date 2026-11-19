@@ -8,6 +8,7 @@ from dotenv import load_dotenv
 
 from .archives import export_archive, import_archive
 from .comparison import compare_experiments
+from .dataset_registry import DatasetRegistry
 from .datasets import inspect_dataset
 from .diagnostics import diagnose
 from .evaluation import evaluate
@@ -84,6 +85,12 @@ def main() -> int:
         "inspect-dataset", help="Validate a local daily-price CSV offline"
     )
     inspect.add_argument("csv", type=Path)
+    register = commands.add_parser(
+        "import-dataset", help="Register local prices with explicit provenance"
+    )
+    register.add_argument("csv", type=Path)
+    register.add_argument("--metadata", type=Path, required=True)
+    commands.add_parser("datasets", help="List and verify registered datasets")
     args = parser.parse_args()
     try:
         limits = (
@@ -95,7 +102,13 @@ def main() -> int:
             if args.command in {"demo", "run", "evaluate"}
             else None
         )
-        if args.command == "inspect-dataset":
+        if args.command == "import-dataset":
+            result = DatasetRegistry(args.workspace).register(
+                args.csv, json.loads(args.metadata.read_text())
+            )
+        elif args.command == "datasets":
+            result = DatasetRegistry(args.workspace).list()
+        elif args.command == "inspect-dataset":
             result = inspect_dataset(args.csv)
         elif args.command in {"export-experiments", "import-experiments"}:
             operation = export_archive if args.command == "export-experiments" else import_archive
