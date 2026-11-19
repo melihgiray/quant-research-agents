@@ -18,6 +18,7 @@ from .models import ExperimentConfig, RunLimits
 from .retrieval_evaluation import evaluate_retrieval
 from .runtime import DEFAULT_REQUEST, run_research
 from .store import ExperimentStore
+from .sweeps import run_sweep
 from .verification import replay_experiment, verify_report
 
 
@@ -104,6 +105,9 @@ def main() -> int:
         "replay-experiment", help="Recompute a SQL experiment from its original registered dataset"
     )
     replay.add_argument("experiment_id")
+    sweep = commands.add_parser("sweep", help="Run a bounded offline parameter sensitivity study")
+    sweep.add_argument("--dataset", required=True)
+    sweep.add_argument("--configs", type=Path, required=True)
     args = parser.parse_args()
     try:
         limits = (
@@ -115,7 +119,16 @@ def main() -> int:
             if args.command in {"demo", "run", "evaluate"}
             else None
         )
-        if args.command == "replay-experiment":
+        if args.command == "sweep":
+            if args.configs.stat().st_size > 100_000:
+                raise ValueError("configuration file exceeds the 100 KB limit")
+            result = run_sweep(
+                args.workspace,
+                args.dataset,
+                json.loads(args.configs.read_text()),
+                os.getenv("DATABASE_URL"),
+            )
+        elif args.command == "replay-experiment":
             saved = ExperimentStore(args.workspace, os.getenv("DATABASE_URL")).get(
                 args.experiment_id
             )
