@@ -18,7 +18,7 @@ from .models import ExperimentConfig, RunLimits
 from .retrieval_evaluation import evaluate_retrieval
 from .runtime import DEFAULT_REQUEST, run_research
 from .store import ExperimentStore
-from .verification import verify_report
+from .verification import replay_experiment, verify_report
 
 
 def main() -> int:
@@ -100,6 +100,10 @@ def main() -> int:
     backtest.add_argument("--skip", type=int, default=21)
     backtest.add_argument("--rebalance", type=int, default=21)
     backtest.add_argument("--cost-bps", type=float, default=5)
+    replay = commands.add_parser(
+        "replay-experiment", help="Recompute a SQL experiment from its original registered dataset"
+    )
+    replay.add_argument("experiment_id")
     args = parser.parse_args()
     try:
         limits = (
@@ -111,7 +115,14 @@ def main() -> int:
             if args.command in {"demo", "run", "evaluate"}
             else None
         )
-        if args.command == "backtest":
+        if args.command == "replay-experiment":
+            saved = ExperimentStore(args.workspace, os.getenv("DATABASE_URL")).get(
+                args.experiment_id
+            )
+            if saved is None:
+                raise ValueError("experiment was not found")
+            result = replay_experiment(saved, args.workspace)
+        elif args.command == "backtest":
             result = save_registered(
                 args.workspace,
                 args.dataset,

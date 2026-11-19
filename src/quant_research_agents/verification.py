@@ -87,3 +87,35 @@ def verify_report(path: Path) -> dict:
         return verify_payload(json.loads(path.read_text()))
     except (KeyError, TypeError) as error:
         raise ValueError("report is missing required structured fields") from error
+
+
+def replay_experiment(result: dict, workspace: Path) -> dict:
+    """Recompute a stored experiment using its explicit local dataset identity."""
+    from .data import DATASET_ID
+    from .dataset_registry import DatasetRegistry
+    from .integrity import validate_result
+    from .local_research import run_registered
+
+    validate_result(result)
+    manifest = result["manifest"]
+    config = ExperimentConfig.model_validate(manifest["config"])
+    if manifest.get("dataset_provenance") is not None:
+        replay = run_registered(DatasetRegistry(workspace), manifest["dataset_id"], config)
+    elif manifest["dataset_id"] == DATASET_ID and manifest["synthetic"] is True:
+        replay = run_experiment(config)
+    else:
+        raise ValueError("replay requires the bundled fixture or a registered local dataset")
+    if not _same(result, replay):
+        raise ValueError("stored experiment does not match a fresh replay")
+    return {
+        "status": "verified",
+        "experiment_id": result["experiment_id"],
+        "dataset_id": manifest["dataset_id"],
+        "data_sha256": manifest["data_sha256"],
+        "checks": [
+            "experiment integrity",
+            "source data fingerprint",
+            "fresh Python replay within numerical tolerance",
+        ],
+        "limits": "Reproducibility does not establish data authenticity, source licensing, or economic validity.",
+    }
