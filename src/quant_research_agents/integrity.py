@@ -21,6 +21,7 @@ class Manifest(StrictModel):
     evaluation_start: str
     evaluation_end: str
     observations: int = Field(ge=2, strict=True)
+    dataset_provenance: dict | None = None
 
 
 class ReturnRow(StrictModel):
@@ -53,6 +54,16 @@ def validate_result(result: dict) -> dict:
     identity = hashlib.sha256(json.dumps(manifest, sort_keys=True).encode()).hexdigest()[:20]
     if parsed.experiment_id != identity:
         raise ValueError("experiment identity does not match its manifest")
+    if parsed.manifest.dataset_provenance is not None:
+        from .dataset_registry import DatasetRecord
+
+        record = DatasetRecord.model_validate(parsed.manifest.dataset_provenance)
+        if (
+            record.dataset_id != manifest["dataset_id"]
+            or record.data_sha256 != manifest["data_sha256"]
+            or record.metadata.synthetic != manifest["synthetic"]
+        ):
+            raise ValueError("dataset provenance does not match the experiment manifest")
     variants = {"baseline", "volatility_scaled"}
     if set(parsed.series) != variants or set(parsed.metrics) != variants:
         raise ValueError("experiment must contain exactly both strategy variants")

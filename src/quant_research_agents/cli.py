@@ -13,7 +13,8 @@ from .datasets import inspect_dataset
 from .diagnostics import diagnose
 from .evaluation import evaluate
 from .evaluation_summary import summarize_evaluation
-from .models import RunLimits
+from .local_research import save_registered
+from .models import ExperimentConfig, RunLimits
 from .retrieval_evaluation import evaluate_retrieval
 from .runtime import DEFAULT_REQUEST, run_research
 from .store import ExperimentStore
@@ -91,6 +92,14 @@ def main() -> int:
     register.add_argument("csv", type=Path)
     register.add_argument("--metadata", type=Path, required=True)
     commands.add_parser("datasets", help="List and verify registered datasets")
+    backtest = commands.add_parser(
+        "backtest", help="Run deterministic Python on an explicitly selected local dataset"
+    )
+    backtest.add_argument("--dataset", required=True)
+    backtest.add_argument("--lookback", type=int, default=252)
+    backtest.add_argument("--skip", type=int, default=21)
+    backtest.add_argument("--rebalance", type=int, default=21)
+    backtest.add_argument("--cost-bps", type=float, default=5)
     args = parser.parse_args()
     try:
         limits = (
@@ -102,7 +111,19 @@ def main() -> int:
             if args.command in {"demo", "run", "evaluate"}
             else None
         )
-        if args.command == "import-dataset":
+        if args.command == "backtest":
+            result = save_registered(
+                args.workspace,
+                args.dataset,
+                ExperimentConfig(
+                    lookback=args.lookback,
+                    skip=args.skip,
+                    rebalance=args.rebalance,
+                    cost_bps=args.cost_bps,
+                ),
+                os.getenv("DATABASE_URL"),
+            )
+        elif args.command == "import-dataset":
             result = DatasetRegistry(args.workspace).register(
                 args.csv, json.loads(args.metadata.read_text())
             )
