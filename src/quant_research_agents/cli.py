@@ -16,6 +16,7 @@ from .evaluation_summary import summarize_evaluation
 from .local_research import save_registered
 from .models import ExperimentConfig, RunLimits
 from .retrieval import EvidenceIndex
+from .retrieval_comparison import compare_retrieval
 from .retrieval_evaluation import evaluate_retrieval
 from .runtime import DEFAULT_REQUEST, run_research
 from .store import ExperimentStore
@@ -123,6 +124,15 @@ def main() -> int:
     search.add_argument("--document-id", action="append")
     search.add_argument("--min-score", type=float, default=0)
     search.add_argument("--limit", type=int, default=3)
+    retrieval_compare = commands.add_parser(
+        "compare-retrieval", help="Compare retrieval settings on the same labeled queries"
+    )
+    retrieval_compare.add_argument("--cases", type=Path, default=Path("evals/retrieval_cases.json"))
+    retrieval_compare.add_argument("--corpus", type=Path)
+    retrieval_compare.add_argument("--left-k", type=int, default=3)
+    retrieval_compare.add_argument("--right-k", type=int, default=3)
+    retrieval_compare.add_argument("--left-min-score", type=float, default=0)
+    retrieval_compare.add_argument("--right-min-score", type=float, default=0)
     args = parser.parse_args()
     try:
         limits = (
@@ -134,7 +144,16 @@ def main() -> int:
             if args.command in {"demo", "run", "evaluate"}
             else None
         )
-        if args.command == "search":
+        if args.command == "compare-retrieval":
+            result = compare_retrieval(
+                json.loads(args.cases.read_text()),
+                EvidenceIndex.from_file(args.corpus) if args.corpus else None,
+                left_k=args.left_k,
+                right_k=args.right_k,
+                left_min_score=args.left_min_score,
+                right_min_score=args.right_min_score,
+            )
+        elif args.command == "search":
             index = EvidenceIndex.from_file(args.corpus) if args.corpus else EvidenceIndex()
             hits = index.search(
                 args.query, args.limit, document_ids=args.document_id, min_score=args.min_score
