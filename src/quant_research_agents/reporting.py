@@ -5,9 +5,7 @@ import json
 import math
 from pathlib import Path
 
-import pandas as pd
-
-from .experiment import compute_metrics
+from .integrity import validate_result
 from .models import Review
 
 
@@ -25,17 +23,7 @@ def validate_review(review: Review, result: dict, evidence: list[dict]) -> None:
         raise ReviewValidationError("review must include verifiable numerical claims")
     if {claim.variant for claim in review.claims} != {"baseline", "volatility_scaled"}:
         raise ReviewValidationError("review must include a numerical claim for both variants")
-    recomputed = {
-        name: compute_metrics(pd.Series([row["net"] for row in series]))
-        for name, series in result["series"].items()
-    }
-    for variant, metrics in result["metrics"].items():
-        for metric, value in metrics.items():
-            actual = recomputed[variant][metric]
-            if value is None and actual is None:
-                continue
-            if value is None or actual is None or not math.isclose(value, actual, abs_tol=1e-10):
-                raise ValueError("stored metrics do not match return series")
+    recomputed = validate_result(result)
     for claim in review.claims:
         actual = recomputed[claim.variant][claim.metric]
         if actual is None or not math.isclose(claim.value, actual, rel_tol=1e-5, abs_tol=5e-5):

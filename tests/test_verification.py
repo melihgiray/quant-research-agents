@@ -35,6 +35,7 @@ def test_modified_evidence_is_rejected(report, field):
 def test_coherently_fabricated_returns_metrics_and_claims_fail_replay(report):
     experiment = report["experiment"]
     experiment["series"]["baseline"][0]["net"] += 0.01
+    experiment["series"]["baseline"][0]["gross"] += 0.01
     experiment["metrics"]["baseline"] = compute_metrics(
         pd.Series([r["net"] for r in experiment["series"]["baseline"]])
     )

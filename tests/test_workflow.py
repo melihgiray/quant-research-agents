@@ -35,7 +35,7 @@ def test_real_adk_tool_execution_report_and_trace(tmp_path, monkeypatch, archite
         validate_review(bad, report["experiment"], report["evidence"])
     corrupt = copy.deepcopy(report["experiment"])
     corrupt["series"]["baseline"][0]["net"] += 0.1
-    with pytest.raises(ValueError, match="stored metrics") as integrity_error:
+    with pytest.raises(ValueError, match="net returns do not reconcile") as integrity_error:
         validate_review(review, corrupt, report["evidence"])
     assert not isinstance(integrity_error.value, ReviewValidationError)
 

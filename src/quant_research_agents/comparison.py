@@ -1,31 +1,9 @@
 """Compare stored experiments only when dataset and scoring windows agree."""
 
-import math
 import re
 
-import pandas as pd
-
-from .experiment import compute_metrics
+from .integrity import validate_result
 from .store import ExperimentStore
-
-
-def _checked_metrics(result: dict) -> dict:
-    computed = {
-        name: compute_metrics(pd.Series([row["net"] for row in rows]))
-        for name, rows in result["series"].items()
-    }
-    for name, metrics in computed.items():
-        for key, value in metrics.items():
-            stored = result["metrics"][name][key]
-            if stored is None and value is None:
-                continue
-            if (
-                stored is None
-                or value is None
-                or not math.isclose(stored, value, rel_tol=1e-10, abs_tol=1e-12)
-            ):
-                raise ValueError("stored metrics do not match return series")
-    return computed
 
 
 def compare_experiments(store: ExperimentStore, left_id: str, right_id: str) -> dict:
@@ -58,7 +36,7 @@ def compare_experiments(store: ExperimentStore, left_id: str, right_id: str) -> 
     result = {"left_id": left_id, "right_id": right_id, "config_changes": changes}
     if mismatches:
         return {**result, "status": "incomparable", "mismatched_manifest_fields": mismatches}
-    a, b = _checked_metrics(left), _checked_metrics(right)
+    a, b = validate_result(left), validate_result(right)
     return {
         **result,
         "status": "compared",
