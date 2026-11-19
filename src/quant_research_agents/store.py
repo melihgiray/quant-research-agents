@@ -6,6 +6,8 @@ from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 
+from .integrity import validate_result
+
 
 class ExperimentStore:
     def __init__(self, workspace: Path, database_url: str | None = None):
@@ -44,17 +46,28 @@ class ExperimentStore:
         return statement.replace("?", "%s") if self.database_url else statement
 
     def save(self, result: dict) -> None:
+        validate_result(result)
         with self.connect() as conn:
-            conn.execute(
-                self._sql("""INSERT INTO experiments
+            self._save(conn, result)
+
+    def _save(self, conn, result: dict) -> None:
+        conn.execute(
+            self._sql("""INSERT INTO experiments
                 (experiment_id, created_at, result_json) VALUES (?, ?, ?)
                 ON CONFLICT (experiment_id) DO NOTHING"""),
-                (
-                    result["experiment_id"],
-                    datetime.now(timezone.utc).isoformat(),
-                    json.dumps(result, allow_nan=False),
-                ),
-            )
+            (
+                result["experiment_id"],
+                datetime.now(timezone.utc).isoformat(),
+                json.dumps(result, allow_nan=False),
+            ),
+        )
+
+        row = conn.execute(
+            self._sql("SELECT result_json FROM experiments WHERE experiment_id = ?"),
+            (result["experiment_id"],),
+        ).fetchone()
+        if json.loads(row["result_json"]) != result:
+            raise ValueError("experiment ID already exists with different content")
 
     def get(self, experiment_id: str) -> dict | None:
         with self.connect() as conn:
@@ -62,7 +75,11 @@ class ExperimentStore:
                 self._sql("SELECT result_json FROM experiments WHERE experiment_id = ?"),
                 (experiment_id,),
             ).fetchone()
-        return json.loads(row["result_json"]) if row else None
+        if row is None:
+            return None
+        result = json.loads(row["result_json"])
+        validate_result(result)
+        return result
 
     def recent(self, limit: int = 5) -> list[dict]:
         if not 1 <= limit <= 20:
