@@ -8,6 +8,7 @@ from dotenv import load_dotenv
 
 from .archives import export_archive, import_archive
 from .comparison import compare_experiments
+from .datasets import inspect_dataset
 from .diagnostics import diagnose
 from .evaluation import evaluate
 from .evaluation_summary import summarize_evaluation
@@ -79,6 +80,10 @@ def main() -> int:
             name, help="Transfer checked experiments using a JSON archive"
         )
         archive.add_argument("archive", type=Path)
+    inspect = commands.add_parser(
+        "inspect-dataset", help="Validate a local daily-price CSV offline"
+    )
+    inspect.add_argument("csv", type=Path)
     args = parser.parse_args()
     try:
         limits = (
@@ -90,7 +95,9 @@ def main() -> int:
             if args.command in {"demo", "run", "evaluate"}
             else None
         )
-        if args.command in {"export-experiments", "import-experiments"}:
+        if args.command == "inspect-dataset":
+            result = inspect_dataset(args.csv)
+        elif args.command in {"export-experiments", "import-experiments"}:
             operation = export_archive if args.command == "export-experiments" else import_archive
             result = operation(
                 ExperimentStore(args.workspace, os.getenv("DATABASE_URL")), args.archive
