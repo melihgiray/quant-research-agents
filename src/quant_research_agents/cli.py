@@ -114,6 +114,14 @@ def main() -> int:
         "inspect-corpus", help="Validate a local evidence corpus and report its fingerprint"
     )
     corpus.add_argument("corpus", type=Path)
+    search = commands.add_parser(
+        "search", help="Inspect ranked evidence with optional ID and score filters"
+    )
+    search.add_argument("query")
+    search.add_argument("--corpus", type=Path)
+    search.add_argument("--document-id", action="append")
+    search.add_argument("--min-score", type=float, default=0)
+    search.add_argument("--limit", type=int, default=3)
     args = parser.parse_args()
     try:
         limits = (
@@ -125,7 +133,18 @@ def main() -> int:
             if args.command in {"demo", "run", "evaluate"}
             else None
         )
-        if args.command == "inspect-corpus":
+        if args.command == "search":
+            index = EvidenceIndex.from_file(args.corpus) if args.corpus else EvidenceIndex()
+            hits = index.search(
+                args.query, args.limit, document_ids=args.document_id, min_score=args.min_score
+            )
+            result = {
+                "status": "ok" if hits else "no_evidence",
+                "corpus_sha256": index.corpus_sha256,
+                "retriever": "bm25",
+                "documents": hits,
+            }
+        elif args.command == "inspect-corpus":
             result = EvidenceIndex.from_file(args.corpus).describe()
         elif args.command == "sweep":
             if args.configs.stat().st_size > 100_000:

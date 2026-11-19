@@ -66,3 +66,29 @@ def test_load_local_corpus_never_fetches_sources(tmp_path, monkeypatch):
         path.write_text(json.dumps(raw))
         with pytest.raises(ValueError, match="1 to 1000"):
             EvidenceIndex.from_file(path)
+
+
+def test_search_filters_preserve_corpus_scores_and_abstain():
+    index = EvidenceIndex([note(), note(id="two", text="Momentum costs execution")])
+    full = index.search("momentum")
+    filtered = index.search("momentum", document_ids=["two"])
+    assert filtered == [hit for hit in full if hit["id"] == "two"]
+    assert index.search("momentum", document_ids=[]) == []
+    assert index.search("momentum", min_score=1000) == []
+    with pytest.raises(ValueError, match="filters"):
+        index.search("momentum", document_ids=["missing"])
+
+
+@pytest.mark.parametrize(
+    "options",
+    [
+        {"limit": True},
+        {"limit": 1.5},
+        {"min_score": float("nan")},
+        {"min_score": -1},
+        {"min_score": True},
+    ],
+)
+def test_invalid_search_controls_are_rejected(options):
+    with pytest.raises(ValueError):
+        EvidenceIndex().search("momentum", **options)

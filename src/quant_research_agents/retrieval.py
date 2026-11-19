@@ -55,12 +55,43 @@ class EvidenceIndex:
     def documents(self) -> list[dict]:
         return [dict(d) for d in self._documents]
 
-    def search(self, query: str, limit: int = 3) -> list[dict]:
-        if not 1 <= limit <= 5 or not query.strip() or len(query) > 1000:
+    def search(
+        self,
+        query: str,
+        limit: int = 3,
+        *,
+        document_ids: list[str] | None = None,
+        min_score: float = 0.0,
+    ) -> list[dict]:
+        if (
+            type(limit) is not int
+            or not 1 <= limit <= 5
+            or not isinstance(query, str)
+            or not query.strip()
+            or len(query) > 1000
+        ):
             raise ValueError("query must be 1–1000 characters and limit 1–5")
+        if (
+            isinstance(min_score, bool)
+            or not isinstance(min_score, (int, float))
+            or not math.isfinite(min_score)
+            or min_score < 0
+        ):
+            raise ValueError("minimum score must be finite and nonnegative")
+        allowed = {document["id"] for document in self._documents}
+        if document_ids is not None:
+            if (
+                not isinstance(document_ids, list)
+                or any(not isinstance(item, str) for item in document_ids)
+                or not set(document_ids) <= allowed
+            ):
+                raise ValueError("document filters must name IDs in the corpus")
+            allowed = set(document_ids)
         scores = []
         n = len(self._documents)
         for i, tokens in enumerate(self.tokens):
+            if self._documents[i]["id"] not in allowed:
+                continue
             score = 0.0
             for word in set(tokenize(query)):
                 tf = tokens[word]
@@ -69,7 +100,7 @@ class EvidenceIndex:
                 idf = math.log(1 + (n - self.df[word] + 0.5) / (self.df[word] + 0.5))
                 norm = tf + 1.5 * (0.25 + 0.75 * self.lengths[i] / self.average)
                 score += idf * tf * 2.5 / norm
-            if score > 0:
+            if score > 0 and score >= min_score:
                 scores.append((score, i))
         scores.sort(key=lambda item: (-item[0], self._documents[item[1]]["id"]))
         return [{**self._documents[i], "score": round(score, 6)} for score, i in scores[:limit]]
