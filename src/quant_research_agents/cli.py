@@ -11,7 +11,7 @@ from .comparison import compare_experiments
 from .dataset_registry import DatasetRegistry
 from .datasets import inspect_dataset
 from .diagnostics import diagnose
-from .evaluation import evaluate
+from .evaluation import evaluate, plan_evaluation
 from .evaluation_summary import summarize_evaluation
 from .local_research import save_registered
 from .models import ExperimentConfig, RunLimits
@@ -52,7 +52,16 @@ def main() -> int:
     evaluation.add_argument("--cases", type=Path, default=Path("evals/cases.json"))
     evaluation.add_argument("--trials", type=int, default=1, help="Repetitions per case, 1 to 20")
     evaluation.add_argument("--seed", type=int, default=42, help="Execution-order shuffle seed")
-    for options_parser in (demo, live, evaluation):
+    preview = commands.add_parser(
+        "plan-evaluation", help="Preview the exact evaluation schedule without model calls"
+    )
+    preview.add_argument("--cases", type=Path, default=Path("evals/cases.json"))
+    preview.add_argument("--trials", type=int, default=1)
+    preview.add_argument("--seed", type=int, default=42)
+    for selection in (preview, evaluation):
+        selection.add_argument("--case-id", action="append")
+        selection.add_argument("--architecture", choices=["single", "multi"], action="append")
+    for options_parser in (demo, live, evaluation, preview):
         options_parser.add_argument("--max-llm-calls", type=int, default=16)
         options_parser.add_argument("--timeout-seconds", type=float, default=180)
         options_parser.add_argument(
@@ -141,10 +150,14 @@ def main() -> int:
                 timeout_seconds=args.timeout_seconds,
                 review_repair=not args.no_review_repair,
             )
-            if args.command in {"demo", "run", "evaluate"}
+            if args.command in {"demo", "run", "evaluate", "plan-evaluation"}
             else None
         )
-        if args.command == "compare-retrieval":
+        if args.command == "plan-evaluation":
+            result = plan_evaluation(
+                args.cases, args.trials, args.seed, limits, args.case_id, args.architecture
+            )
+        elif args.command == "compare-retrieval":
             result = compare_retrieval(
                 json.loads(args.cases.read_text()),
                 EvidenceIndex.from_file(args.corpus) if args.corpus else None,
@@ -252,6 +265,8 @@ def main() -> int:
                             trials=args.trials,
                             seed=args.seed,
                             limits=limits,
+                            case_ids=args.case_id,
+                            architectures=args.architecture,
                         )
                     )
                 )

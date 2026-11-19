@@ -146,3 +146,32 @@ def test_required_tool_checks_apply_to_refusals():
         {"status": "refused", "tool_calls": []},
     )
     assert score["automated_pass"] is False
+
+
+def test_preview_and_execution_share_selected_schedule(tmp_path, monkeypatch):
+    source = tmp_path / "cases.json"
+    source.write_text(
+        json.dumps(
+            [
+                {"id": key, "prompt": "unsupported", "expected_status": "refused"}
+                for key in ("a", "b")
+            ]
+        )
+    )
+    plan = evaluation.plan_evaluation(source, trials=2, case_ids=["b"], architectures=["multi"])
+    assert plan["scheduled_runs"] == 2
+    assert plan["max_llm_call_allowance"] == 32
+    assert not (tmp_path / "evaluations").exists()
+
+    async def fake_run(*args, **kwargs):
+        return {"status": "refused", "tool_calls": []}
+
+    monkeypatch.setattr(evaluation, "run_research", fake_run)
+    path = asyncio.run(
+        evaluation.evaluate(source, tmp_path, trials=2, case_ids=["b"], architectures=["multi"])
+    )
+    actual = json.loads(path.read_text())
+    assert actual["schedule"] == plan["schedule"]
+    assert [entry["case_id"] for entry in actual["results"]] == ["b", "b"]
+    with pytest.raises(ValueError, match="selected case"):
+        evaluation.plan_evaluation(source, case_ids=["missing"])

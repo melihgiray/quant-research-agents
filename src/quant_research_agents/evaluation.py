@@ -11,6 +11,8 @@ from typing import Literal
 
 from pydantic import Field, model_validator
 
+from .artifacts import write_json
+from .evidence import content_digest
 from .models import ExperimentConfig, RunLimits, StrictModel
 from .runtime import run_research
 from .verification import verify_payload
@@ -66,9 +68,66 @@ def score_case(case: dict, result: dict) -> dict:
 
 
 def _write_checkpoint(path: Path, payload: dict) -> None:
-    temporary = path.with_suffix(".tmp")
-    temporary.write_text(json.dumps(payload, indent=2, allow_nan=False))
-    temporary.replace(path)
+    write_json(path, payload)
+
+
+def plan_evaluation(
+    cases_path: Path,
+    trials: int = 1,
+    seed: int = 42,
+    limits: RunLimits | None = None,
+    case_ids: list[str] | None = None,
+    architectures: list[str] | None = None,
+) -> dict:
+    limits = RunLimits.model_validate(limits or {})
+    if type(trials) is not int or not 1 <= trials <= 20:
+        raise ValueError("trials must be an integer between 1 and 20")
+    if type(seed) is not int:
+        raise ValueError("shuffle seed must be an integer")
+    if cases_path.stat().st_size > 1_000_000:
+        raise ValueError("evaluation cases exceed the 1 MB limit")
+    source = cases_path.read_bytes()
+    raw = json.loads(source)
+    if not isinstance(raw, list) or not 1 <= len(raw) <= 100:
+        raise ValueError("evaluation requires between 1 and 100 cases")
+    cases = [EvaluationCase.model_validate(case).model_dump() for case in raw]
+    known = {case["id"] for case in cases}
+    if len(known) != len(cases):
+        raise ValueError("evaluation case IDs must be unique")
+    if case_ids is not None:
+        if not case_ids or len(case_ids) != len(set(case_ids)) or not set(case_ids) <= known:
+            raise ValueError("selected case IDs must be nonempty, unique, and known")
+        cases = [case for case in cases if case["id"] in case_ids]
+    architectures = ["single", "multi"] if architectures is None else architectures
+    if (
+        not architectures
+        or len(architectures) != len(set(architectures))
+        or not set(architectures) <= {"single", "multi"}
+    ):
+        raise ValueError("architectures must be a nonempty unique selection of single and multi")
+    schedule = [
+        {"case_id": case["id"], "architecture": architecture, "trial": trial}
+        for case in cases
+        for trial in range(1, trials + 1)
+        for architecture in architectures
+    ]
+    random.Random(seed).shuffle(schedule)
+    schedule = [{**entry, "sequence": sequence} for sequence, entry in enumerate(schedule)]
+    return {
+        "mode": "evaluation-plan",
+        "cases_sha256": hashlib.sha256(source).hexdigest(),
+        "selected_cases_sha256": content_digest(cases),
+        "cases": cases,
+        "trials": trials,
+        "architectures": architectures,
+        "order_seed": seed,
+        "runtime_settings": limits.model_dump(),
+        "scheduled_runs": len(schedule),
+        "schedule": schedule,
+        "max_llm_call_allowance": len(schedule) * limits.max_llm_calls,
+        "sum_timeout_budgets_seconds": len(schedule) * limits.timeout_seconds,
+        "limits": "Preview only: no model calls. Limits are configured per-run allowances, not predicted usage, total wall time, or a dollar budget.",
+    }
 
 
 async def evaluate(
@@ -77,23 +136,14 @@ async def evaluate(
     trials: int = 1,
     seed: int = 42,
     limits: RunLimits | None = None,
+    case_ids: list[str] | None = None,
+    architectures: list[str] | None = None,
 ) -> Path:
-    limits = RunLimits.model_validate(limits or {})
-    if not 1 <= trials <= 20:
-        raise ValueError("trials must be between 1 and 20")
-    source = cases_path.read_bytes()
-    cases = [EvaluationCase.model_validate(case).model_dump() for case in json.loads(source)]
-    if not cases or len(cases) > 100:
-        raise ValueError("evaluation requires between 1 and 100 cases")
-    if len({case["id"] for case in cases}) != len(cases):
-        raise ValueError("evaluation case IDs must be unique")
-    schedule = [
-        (case, architecture, trial)
-        for case in cases
-        for trial in range(1, trials + 1)
-        for architecture in ("single", "multi")
-    ]
-    random.Random(seed).shuffle(schedule)
+    plan = plan_evaluation(cases_path, trials, seed, limits, case_ids, architectures)
+    limits = RunLimits.model_validate(plan["runtime_settings"])
+    cases = plan["cases"]
+    by_id = {case["id"]: case for case in cases}
+    schedule = plan["schedule"]
     directory = Path(workspace) / "evaluations" / uuid.uuid4().hex
     directory.mkdir(parents=True)
     destination = directory / "evaluation.json"
@@ -101,7 +151,9 @@ async def evaluate(
         "mode": "live",
         "status": "running",
         "started_at": datetime.now(timezone.utc).isoformat(),
-        "cases_sha256": hashlib.sha256(source).hexdigest(),
+        "cases_sha256": plan["cases_sha256"],
+        "selected_cases_sha256": plan["selected_cases_sha256"],
+        "schedule": schedule,
         "cases": cases,
         "trials": trials,
         "runtime_settings": limits.model_dump(),
@@ -116,7 +168,13 @@ async def evaluate(
     }
     _write_checkpoint(destination, payload)
     try:
-        for sequence, (case, architecture, trial) in enumerate(schedule):
+        for planned in schedule:
+            sequence, architecture, trial = (
+                planned["sequence"],
+                planned["architecture"],
+                planned["trial"],
+            )
+            case = by_id[planned["case_id"]]
             # Fresh databases prevent either architecture from seeing a previous
             # trial's experiments. DATABASE_URL intentionally does not apply here.
             run_workspace = directory / f"attempt-{sequence:04d}"
