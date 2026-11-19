@@ -19,10 +19,25 @@ ENGINE_VERSION = "0.1.0"
 def validate_prices(prices: pd.DataFrame, config: ExperimentConfig) -> None:
     if not isinstance(prices.index, pd.DatetimeIndex):
         raise ValueError("prices need a DatetimeIndex")
+    if (
+        prices.index.hasnans
+        or prices.index.tz is not None
+        or not prices.index.equals(prices.index.normalize())
+    ):
+        raise ValueError("prices need timezone-free daily dates without missing values")
     if prices.index.has_duplicates or not prices.index.is_monotonic_increasing:
         raise ValueError("dates must be unique and increasing")
     if prices.columns.has_duplicates or prices.shape[1] < 5:
         raise ValueError("at least five distinct assets are required")
+    if any(not isinstance(name, str) or not name.strip() for name in prices.columns):
+        raise ValueError("asset names must be nonempty strings")
+    if any(
+        not pd.api.types.is_numeric_dtype(dtype)
+        or pd.api.types.is_bool_dtype(dtype)
+        or pd.api.types.is_complex_dtype(dtype)
+        for dtype in prices.dtypes
+    ):
+        raise ValueError("prices must contain real numeric values")
     if len(prices) < max(config.lookback, 252) + 22:
         raise ValueError("insufficient history after warmup")
     if not np.isfinite(prices.to_numpy()).all() or (prices <= 0).any().any():
@@ -30,12 +45,23 @@ def validate_prices(prices: pd.DataFrame, config: ExperimentConfig) -> None:
 
 
 def compute_metrics(net: pd.Series) -> dict:
-    if net.empty or not np.isfinite(net).all() or (net <= -1).any():
+    if (
+        len(net) < 2
+        or not pd.api.types.is_numeric_dtype(net.dtype)
+        or pd.api.types.is_bool_dtype(net.dtype)
+        or pd.api.types.is_complex_dtype(net.dtype)
+    ):
+        raise ValueError("returns need at least two real numeric observations")
+    if not np.isfinite(net).all() or (net <= -1).any():
         raise ValueError("invalid return stream")
-    equity = np.r_[1.0, (1.0 + net).cumprod().to_numpy()]
+    with np.errstate(over="ignore", invalid="ignore"):
+        equity = np.r_[1.0, (1.0 + net).cumprod().to_numpy()]
+        annual_return = float(equity[-1] ** (252 / len(net)) - 1)
+    if not np.isfinite(equity).all() or not np.isfinite(annual_return):
+        raise ValueError("return stream overflows the supported numerical range")
     vol = float(net.std(ddof=1))
     return {
-        "annual_return": float(equity[-1] ** (252 / len(net)) - 1),
+        "annual_return": annual_return,
         "annual_volatility": float(vol * np.sqrt(252)),
         "sharpe": float(net.mean() / vol * np.sqrt(252)) if vol > 1e-12 else None,
         "max_drawdown": float((equity / np.maximum.accumulate(equity) - 1).min()),

@@ -73,3 +73,26 @@ def test_configuration_rejects_impossible_windows_and_nan():
         ExperimentConfig(lookback=42, skip=42)
     with pytest.raises(ValidationError):
         ExperimentConfig(cost_bps=float("nan"))
+
+
+@pytest.mark.parametrize("values", [[], [0.1], [True, False], ["0.1", "0.2"], [1e100, 1e100]])
+def test_metrics_reject_undefined_or_overflowing_inputs(values):
+    with pytest.raises(ValueError):
+        compute_metrics(pd.Series(values))
+
+
+@pytest.mark.parametrize("change", ["timezone", "intraday", "text", "boolean", "blank_name"])
+def test_price_contract_rejects_ambiguous_daily_panels(change):
+    prices = demo_prices()
+    if change == "timezone":
+        prices.index = prices.index.tz_localize("UTC")
+    elif change == "intraday":
+        prices.index += pd.Timedelta(hours=1)
+    elif change == "text":
+        prices = prices.astype(str)
+    elif change == "boolean":
+        prices = prices > 0
+    else:
+        prices.columns = ["", *prices.columns[1:]]
+    with pytest.raises(ValueError):
+        strategy_streams(prices, ExperimentConfig())
