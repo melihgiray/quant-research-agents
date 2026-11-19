@@ -1,6 +1,7 @@
 """Parameterized SQL and idempotent experiment writes, SQLite or PostgreSQL."""
 
 import json
+import re
 import sqlite3
 from contextlib import contextmanager
 from datetime import datetime, timezone
@@ -82,21 +83,45 @@ class ExperimentStore:
         return result
 
     def recent(self, limit: int = 5) -> list[dict]:
-        if not 1 <= limit <= 20:
-            raise ValueError("limit must be between 1 and 20")
+        return self.page(limit)["experiments"]
+
+    def page(self, limit: int = 5, before: str | None = None) -> dict:
+        """Stable keyset pagination, including tied creation timestamps."""
+        if type(limit) is not int or not 1 <= limit <= 20:
+            raise ValueError("limit must be an integer between 1 and 20")
+        clause, values = "", []
         with self.connect() as conn:
+            if before is not None:
+                if not re.fullmatch(r"[a-f0-9]{20}", before):
+                    raise ValueError("history cursor must be an experiment ID")
+                row = conn.execute(
+                    self._sql("SELECT created_at FROM experiments WHERE experiment_id = ?"),
+                    (before,),
+                ).fetchone()
+                if row is None:
+                    raise ValueError("history cursor was not found")
+                clause = "WHERE (created_at < ? OR (created_at = ? AND experiment_id < ?)) "
+                values = [row["created_at"], row["created_at"], before]
             rows = conn.execute(
                 self._sql(
                     "SELECT experiment_id, created_at, result_json FROM experiments "
-                    "ORDER BY created_at DESC, experiment_id DESC LIMIT ?"
+                    + clause
+                    + "ORDER BY created_at DESC, experiment_id DESC LIMIT ?"
                 ),
-                (limit,),
+                (*values, limit + 1),
             ).fetchall()
-        return [
-            {
-                "experiment_id": r["experiment_id"],
-                "created_at": r["created_at"],
-                "manifest": json.loads(r["result_json"])["manifest"],
-            }
-            for r in rows
-        ]
+        records = []
+        for row in rows[:limit]:
+            result = json.loads(row["result_json"])
+            validate_result(result)
+            records.append(
+                {
+                    "experiment_id": row["experiment_id"],
+                    "created_at": row["created_at"],
+                    "manifest": result["manifest"],
+                }
+            )
+        return {
+            "experiments": records,
+            "next_cursor": records[-1]["experiment_id"] if len(rows) > limit else None,
+        }

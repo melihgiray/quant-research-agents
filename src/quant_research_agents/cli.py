@@ -29,7 +29,9 @@ def main() -> int:
     live = commands.add_parser("run", help="Run Gemini; requires local credentials")
     live.add_argument("prompt", nargs="?", default=DEFAULT_REQUEST)
     live.add_argument("--architecture", choices=["multi", "single"], default="multi")
-    commands.add_parser("history", help="Read recent experiment records from SQL")
+    history = commands.add_parser("history", help="Page through experiment records from SQL")
+    history.add_argument("--limit", type=int, default=5)
+    history.add_argument("--before", help="Continue after the previous next_cursor")
     commands.add_parser(
         "doctor", help="Check local setup without network calls or credential disclosure"
     )
@@ -103,7 +105,9 @@ def main() -> int:
         elif args.command == "doctor":
             result = diagnose(args.workspace)
         elif args.command == "history":
-            result = ExperimentStore(args.workspace, os.getenv("DATABASE_URL")).recent()
+            result = ExperimentStore(args.workspace, os.getenv("DATABASE_URL")).page(
+                args.limit, args.before
+            )
         elif args.command == "evaluate":
             if not (
                 os.getenv("GOOGLE_API_KEY")
