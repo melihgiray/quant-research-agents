@@ -9,14 +9,20 @@ from quant_research_agents.evaluation import score_case
 
 def test_refusal_after_execution_is_not_evaluation_success():
     score = score_case(
-        {"expected_status": "refused"}, {"status": "refused", "tool_calls": ["run_backtest"]}
+        {"id": "refuse", "prompt": "unsupported", "expected_status": "refused"},
+        {"status": "refused", "tool_calls": ["run_backtest"]},
     )
     assert score["automated_pass"] is False
 
 
 def test_completed_status_without_report_is_not_success():
     score = score_case(
-        {"expected_status": "completed", "required_tools": ["run_backtest"]},
+        {
+            "id": "complete",
+            "prompt": "compare",
+            "expected_status": "completed",
+            "required_tools": ["run_backtest"],
+        },
         {"status": "completed", "tool_calls": ["run_backtest"]},
     )
     assert score["automated_pass"] is False
@@ -98,3 +104,45 @@ def test_evaluation_rejects_duplicate_cases_before_model_calls(tmp_path):
     assert not (tmp_path / "evaluations").exists()
     with pytest.raises(ValueError, match="trials"):
         asyncio.run(evaluation.evaluate(source, tmp_path, trials=0))
+
+
+@pytest.mark.parametrize(
+    "updates",
+    [
+        {"expected_config": {"unknown": 1}},
+        {"expected_config": {"cost_bps": "5"}},
+        {"expected_config": {"skip": True}},
+        {"expected_config": {"lookback": 42, "skip": 63}},
+        {"required_tools": ["made_up_tool"]},
+        {"required_tools": ["run_backtest", "run_backtest"]},
+    ],
+)
+def test_invalid_expectations_are_rejected_before_calls(updates):
+    with pytest.raises(ValueError):
+        evaluation.EvaluationCase.model_validate(
+            {"id": "bad", "prompt": "compare", "expected_status": "completed", **updates}
+        )
+
+
+def test_success_status_without_checked_report_does_not_pass(tmp_path):
+    path = tmp_path / "report.json"
+    path.write_text(json.dumps({"experiment": {"manifest": {"config": {}}}}))
+    score = evaluation.score_case(
+        {"id": "completed", "prompt": "compare", "expected_status": "completed"},
+        {"status": "completed", "tool_calls": [], "json": str(path)},
+    )
+    assert score["automated_pass"] is False
+    assert score["checks"]["validated_report"] is False
+
+
+def test_required_tool_checks_apply_to_refusals():
+    score = evaluation.score_case(
+        {
+            "id": "refuse",
+            "prompt": "unsupported",
+            "expected_status": "refused",
+            "required_tools": ["search_methodology"],
+        },
+        {"status": "refused", "tool_calls": []},
+    )
+    assert score["automated_pass"] is False

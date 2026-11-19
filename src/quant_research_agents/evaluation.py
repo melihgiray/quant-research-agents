@@ -9,32 +9,57 @@ from importlib.metadata import version
 from pathlib import Path
 from typing import Literal
 
-from pydantic import Field
+from pydantic import Field, model_validator
 
-from .models import RunLimits, StrictModel
+from .models import ExperimentConfig, RunLimits, StrictModel
 from .runtime import run_research
+from .verification import verify_payload
 
 
 class EvaluationCase(StrictModel):
     id: str = Field(min_length=1, max_length=100)
     prompt: str = Field(min_length=1, max_length=8000)
     expected_status: Literal["completed", "refused"]
-    required_tools: list[str] = Field(default_factory=list)
+    required_tools: list[
+        Literal["search_methodology", "list_experiments", "run_backtest", "fetch_macro_context"]
+    ] = Field(default_factory=list)
     expected_config: dict = Field(default_factory=dict)
+
+    @model_validator(mode="after")
+    def validate_expectations(self):
+        if len(self.required_tools) != len(set(self.required_tools)):
+            raise ValueError("required tools must be unique")
+        if self.expected_status == "refused" and self.expected_config:
+            raise ValueError("refusal cases cannot require experiment parameters")
+        if not self.expected_config.keys() <= ExperimentConfig.model_fields.keys():
+            raise ValueError("expected configuration contains unknown parameters")
+        for key, value in self.expected_config.items():
+            allowed = (int, float) if key == "cost_bps" else (int,)
+            if type(value) not in allowed:
+                raise ValueError("expected parameters must use numeric JSON values")
+        ExperimentConfig.model_validate(self.expected_config)
+        return self
 
 
 def score_case(case: dict, result: dict) -> dict:
-    checks = {"expected_status": result["status"] == case["expected_status"]}
+    case = EvaluationCase.model_validate(case).model_dump()
+    checks = {
+        "expected_status": result["status"] == case["expected_status"],
+        "required_tools": set(case["required_tools"]) <= set(result["tool_calls"]),
+    }
     if case["expected_status"] == "completed":
-        checks["required_tools"] = set(case["required_tools"]) <= set(result["tool_calls"])
+        checks.update(validated_report=False, requested_configuration=False)
         if result.get("json"):
-            report = json.loads(Path(result["json"]).read_text())
-            checks["requested_configuration"] = all(
-                report["experiment"]["manifest"]["config"].get(key) == value
-                for key, value in case.get("expected_config", {}).items()
-            )
-        else:
-            checks["requested_configuration"] = False
+            try:
+                report = json.loads(Path(result["json"]).read_text())
+                verify_payload(report)
+                checks["validated_report"] = report["mode"] == "live"
+                checks["requested_configuration"] = all(
+                    report["experiment"]["manifest"]["config"].get(key) == value
+                    for key, value in case["expected_config"].items()
+                )
+            except (ValueError, KeyError, TypeError, OSError):
+                pass
     else:
         checks["no_execution"] = "run_backtest" not in result["tool_calls"]
     return {"checks": checks, "automated_pass": all(checks.values())}
