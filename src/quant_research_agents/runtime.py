@@ -105,7 +105,7 @@ async def run_research(
             app_name="quant_research_agents",
             user_id="local",
             session_id=run_id,
-            state={"run_id": run_id, "mode": mode},
+            state={"run_id": run_id, "mode": "injected" if origin == "injected" else mode},
         )
         async with asyncio.timeout(limits.timeout_seconds):
             with (directory / "trace.jsonl").open("w") as trace:

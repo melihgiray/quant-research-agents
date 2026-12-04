@@ -14,7 +14,7 @@ from .retrieval import EvidenceIndex
 
 
 class ReportPayload(StrictModel):
-    mode: Literal["scripted", "live"]
+    mode: Literal["scripted", "injected", "live"]
     review: Review
     experiment: dict
     evidence: list[dict]

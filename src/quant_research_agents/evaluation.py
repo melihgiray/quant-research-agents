@@ -59,7 +59,9 @@ def score_case(case: dict, result: dict) -> dict:
                 checks["tool_execution"] = result.get("experiment_id") == report["experiment"][
                     "experiment_id"
                 ] and matches_experiment(read_events(Path(result["trace"])), report["experiment"])
-                checks["validated_report"] = report["mode"] == "live"
+                checks["validated_report"] = report["mode"] == (
+                    "injected" if result.get("model_origin") == "injected" else "live"
+                )
                 checks["requested_configuration"] = all(
                     report["experiment"]["manifest"]["config"].get(key) == value
                     for key, value in case["expected_config"].items()

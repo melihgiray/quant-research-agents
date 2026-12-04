@@ -7,12 +7,14 @@ from google.adk.models.llm_response import LlmResponse
 from google.genai import types
 from pydantic import PrivateAttr
 
-from .models import ExperimentConfig, Plan
+from .models import ExperimentConfig, Plan, Review
 
 
 class ScriptedDemoModel(BaseLlm):
     model: str = "scripted-integration-fixture"
     role: str
+    config: ExperimentConfig = ExperimentConfig()
+    refuse: bool = False
     _step: int = PrivateAttr(default=0)
 
     @property
@@ -22,7 +24,25 @@ class ScriptedDemoModel(BaseLlm):
         return LlmCapabilities(output_schema_and_tools=True)
 
     async def generate_content_async(self, llm_request, stream=False):
-        config = ExperimentConfig()
+        config = self.config
+        if self.refuse:
+            reason = "The requested market prices are unavailable on the synthetic fixture."
+            if self.role == "coordinator":
+                text = Plan(
+                    decision="refuse", reason=reason, config=config, research_query="scope"
+                ).model_dump_json()
+            elif self.role in {"single_analyst", "reviewer", "review_repair"}:
+                text = Review(
+                    status="refused",
+                    summary=reason,
+                    claims=[],
+                    citations=[],
+                    limitations=["Synthetic fixture only."],
+                ).model_dump_json()
+            else:
+                text = reason
+            yield LlmResponse(content=types.Content(role="model", parts=[types.Part(text=text)]))
+            return
         tool_steps = {
             "researcher": [
                 ("search_methodology", {"query": "momentum volatility execution costs"})
