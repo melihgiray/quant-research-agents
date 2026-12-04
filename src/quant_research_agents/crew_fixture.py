@@ -25,7 +25,7 @@ class CrewFixture(BaseLLM):
                 reason="This fixture supports synthetic prices only.",
                 research_query="momentum costs",
             ).model_dump_json()
-        if self.role_name == "reviewer":
+        if self.role_name in {"reviewer", "review_repair"}:
             lines = [
                 line
                 for message in messages

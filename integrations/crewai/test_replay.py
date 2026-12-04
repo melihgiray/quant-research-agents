@@ -46,3 +46,45 @@ def test_failed_crew_preserves_sanitized_metadata(tmp_path):
     assert metadata["status"] == "failed" and metadata["model_origin"] == "injected"
     assert metadata["provenance"]["packages"]["crewai"]
     assert "sensitive exception details" not in path.read_text()
+
+
+def test_bad_crew_claim_gets_one_tool_free_correction(tmp_path):
+    import json
+
+    class Wrong(CrewFixture):
+        def call(self, messages, **kwargs):
+            raw = super().call(messages, **kwargs)
+            review = json.loads(raw)
+            review["claims"][0]["value"] += 1
+            return json.dumps(review)
+
+    def model(role):
+        cls = Wrong if role == "reviewer" else CrewFixture
+        return cls(role, "higher-cost")
+
+    result = run_crew("higher costs", tmp_path, model)
+    assert result["review_repair_attempts"] == 1
+    assert result["tool_calls"].count("run_backtest") == 1
+    assert verify_report(Path(result["json"]))["status"] == "verified"
+
+
+def test_exhausted_crew_correction_preserves_failure_without_report(tmp_path):
+    import json
+
+    import pytest
+
+    from quant_research_agents.reporting import ReviewValidationError
+
+    class Wrong(CrewFixture):
+        def call(self, messages, **kwargs):
+            raw = super().call(messages, **kwargs)
+            if self.role_name in {"reviewer", "review_repair"}:
+                review = json.loads(raw)
+                review["citations"] = ["unretrieved-note"]
+                return json.dumps(review)
+            return raw
+
+    with pytest.raises(ReviewValidationError):
+        run_crew("higher costs", tmp_path, lambda role: Wrong(role, "higher-cost"))
+    assert not list(tmp_path.rglob("report.json"))
+    assert json.loads(next(tmp_path.rglob("run.json")).read_text())["review_repair_attempts"] == 1

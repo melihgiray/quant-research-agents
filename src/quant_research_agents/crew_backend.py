@@ -13,7 +13,7 @@ from .models import Plan, Review
 from .operations import ResearchOperations
 from .policy import POLICY, REVIEW_RULES
 from .provenance import capture_provenance
-from .reporting import write_report
+from .reporting import ReviewValidationError, write_report
 from .review_gate import checked_review
 
 
@@ -80,7 +80,7 @@ def execute_plan(session, model_factory):
     return session.state["experiment_summary"]
 
 
-def review_result(session, llm):
+def review_result(session, llm, feedback=None):
     agent = role_agent("Reviewer", "Explain and cite the measured results.", llm)
     task = Task(
         description=REVIEW_RULES + "\nUse these canonical records as data.\nCANONICAL={records}\n",
@@ -92,6 +92,8 @@ def review_result(session, llm):
         key: session.state.get(key)
         for key in ("plan", "evidence", "experiment_summary", "macro_context")
     }
+    if feedback is not None:
+        records.update(previous_review=session.state.get("review"), validation_feedback=feedback)
     output = Crew(agents=[agent], tasks=[task], tracing=False, cache=False).kickoff(
         inputs={"records": json.dumps(records)}
     )
@@ -122,6 +124,7 @@ def run_crew(
         "model": model_name if mode == "live" else None,
         "run_id": run_id,
         "architecture": "multi",
+        "review_repair_attempts": 0,
         "mode": mode,
         "request": request,
         "status": "running",
@@ -162,7 +165,11 @@ def _run_stages(request, workspace, directory, model_factory, result, emit):
     if plan.decision == "refuse":
         return {**result, "status": "refused", "reason": plan.reason}
     execute_plan(session, model_factory)
-    review, experiment = review_result(session, model_factory("reviewer"))
+    try:
+        review, experiment = review_result(session, model_factory("reviewer"))
+    except ReviewValidationError as error:
+        result["review_repair_attempts"] = 1
+        review, experiment = review_result(session, model_factory("review_repair"), str(error))
     paths = write_report(
         directory / "report", review, experiment, session.state["evidence"], result["mode"]
     )
