@@ -80,5 +80,4 @@ Implemented and fixture-tested: Python, Google ADK orchestration, function calli
 structured outputs, BM25 retrieval, parameterized SQL, API failure handling, execution
 bounds, report verification and an evaluation harness. SQLite and the scripted ADK
 paths work locally. The optional PostgreSQL integration needs a test server; live
-Gemini and FRED need credentials. CrewAI and the trained hybrid retriever remain
-planned. Synthetic strategy metrics are not investment research results.
+Gemini and FRED need credentials. The [CrewAI comparison](FRAMEWORK_PILOT.md) exercises the same tool contracts in a second framework. The trained hybrid retriever remains planned. Synthetic strategy metrics are not investment research results.

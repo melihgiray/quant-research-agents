@@ -65,8 +65,7 @@ failed review; the multi-agent workflow still contains its initial reviewer.
 6. Publish per-case failures, aggregate uncertainty, median/p95 latency, and provider
    usage. Calculate dollar costs from recorded token categories and dated pricing;
    do not treat missing usage as zero or equate output tokens with total billed tokens.
-7. Include a no-reviewer ablation and a single-agent baseline. Add CrewAI only once
-   the ADK baseline is stable, keeping data and tools identical.
+7. Include a no-reviewer ablation and a single-agent baseline. Use the same model, data and tools when evaluating CrewAI alongside ADK.
 
 The paired summary matches single-agent and multi-agent attempts by case ID and trial.
 It counts both passing, both failing, and each architecture passing alone. Only complete
@@ -78,3 +77,5 @@ for every quality dimension above. Citation IDs alone do not establish entailmen
 Scripted fault-injection tests cover incorrect numbers and invented citations,
 successful correction, exhaustion after one correction, and no re-execution during
 correction. These establish control flow, not real-model correction success rates.
+
+See the [cross-framework pilot](FRAMEWORK_PILOT.md) for the scored no-key comparison.

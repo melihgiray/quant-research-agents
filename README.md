@@ -1,6 +1,6 @@
 # Quant Research Agents
 
-Google ADK agents that retrieve methodology, inspect an experiment database,
+Google ADK and CrewAI workflows that retrieve methodology, inspect an experiment database,
 run a controlled momentum comparison, and save a report whose structured
 numerical claims are checked against the computed return streams.
 
@@ -14,6 +14,8 @@ For a complete local demonstration and a guide to explaining the implementation,
 follow the [project walkthrough](docs/DEMO_GUIDE.md). Run
 `python scripts/demo_portfolio.py` after installation to exercise both architectures,
 verify their reports, score retrieval, and compare cost configurations without API keys.
+
+The [framework comparison](docs/FRAMEWORK_PILOT.md) runs real ADK and CrewAI workflows with scripted model turns, scores their tool traces, and compares the experiment identities returned by both frameworks.
 
 ![Scripted demonstration report using synthetic data](docs/preview.png)
 
@@ -188,7 +190,7 @@ cost remain `null`, never zero. See [evaluation protocol](docs/EVALUATION.md).
 - Live Gemini behavior and live FRED access require credentials and have not been
   verified in this initial implementation. FRED failure paths use mocked HTTP tests.
 - Full hybrid retrieval, a bundled market-data feed, the original walk-forward engine,
-  persistent conversational sessions, CrewAI, and a second LLM provider are planned.
+  persistent conversational sessions and a second LLM provider are planned.
 - Current requests are one experiment per session; no live trading or arbitrary
   SQL/code execution is exposed to the model.
 
