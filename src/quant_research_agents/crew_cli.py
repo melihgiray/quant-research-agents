@@ -1,6 +1,7 @@
 """Entry point for the independent CrewAI environment."""
 
 import argparse
+import asyncio
 import json
 import os
 from pathlib import Path
@@ -10,6 +11,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--workspace", type=Path, default=Path("workspace/crew"))
     selection = parser.add_mutually_exclusive_group()
+    selection.add_argument(
+        "--pilot", action="store_true", help="Score the two public cases offline"
+    )
     selection.add_argument(
         "--live-prompt", help="Run this request using the configured Gemini account"
     )
@@ -30,6 +34,23 @@ def main():
     from .crew_fixture import CrewFixture
 
     prompts = {case["id"]: case["prompt"] for case in pilot_cases()}
+    if args.pilot:
+        if args.model:
+            parser.error("--model requires --live-prompt")
+        from .pilot import run_pilot
+
+        async def run(case, architecture, attempt):
+            return await asyncio.to_thread(
+                run_crew,
+                case["prompt"],
+                attempt,
+                lambda role: CrewFixture(role, case["id"]),
+                mode="scripted",
+            )
+
+        result = asyncio.run(run_pilot(args.workspace, "crewai", ("multi",), run))
+        print(json.dumps(result, indent=2))
+        return int(result["status"] != "passed")
     if args.live_prompt:
         from dotenv import load_dotenv
 
@@ -56,4 +77,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())
