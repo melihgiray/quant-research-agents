@@ -11,8 +11,9 @@ from google.genai import types
 from pydantic import ValidationError
 
 from .models import Plan, Review
+from .operations import structured
 from .reporting import ReviewValidationError, validate_review, write_report
-from .tools import ResearchTools, structured
+from .tools import ResearchTools
 
 POLICY = """You are part of Quant Research Copilot.
 Only supported experiment: baseline cross-sectional momentum versus volatility-scaled
