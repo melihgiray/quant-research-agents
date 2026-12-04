@@ -3,7 +3,7 @@
 import json
 import re
 import sqlite3
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -57,16 +57,27 @@ class ExperimentStore:
                 self._save(conn, result)
 
     def snapshot(self) -> list[dict]:
+        return list(self.iter_snapshot())
+
+    def iter_snapshot(self):
+        """Read a consistent ordered snapshot one validated experiment at a time."""
         with self.connect() as conn:
-            rows = conn.execute(
-                "SELECT result_json FROM experiments ORDER BY experiment_id LIMIT 1001"
-            ).fetchall()
-        if len(rows) > 1000:
-            raise ValueError("archive supports at most 1000 experiments")
-        results = [json.loads(row["result_json"]) for row in rows]
-        for result in results:
-            validate_result(result)
-        return results
+            with (
+                conn.cursor(name="experiment_export")
+                if self.database_url
+                else closing(conn.cursor()) as cursor
+            ):
+                cursor.execute(
+                    "SELECT experiment_id, result_json FROM experiments ORDER BY experiment_id LIMIT 1001"
+                )
+                for position, row in enumerate(cursor):
+                    if position >= 1000:
+                        raise ValueError("archive supports at most 1000 experiments")
+                    result = json.loads(row["result_json"])
+                    validate_result(result)
+                    if result["experiment_id"] != row["experiment_id"]:
+                        raise ValueError("SQL record key differs from its experiment identity")
+                    yield result
 
     def _save(self, conn, result: dict) -> None:
         conn.execute(

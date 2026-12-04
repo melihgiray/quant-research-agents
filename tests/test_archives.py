@@ -45,3 +45,20 @@ def test_invalid_json_does_not_clobber_previous_artifact(tmp_path):
         write_json(path, {"value": float("nan")})
     assert json.loads(path.read_text()) == {"valid": True}
     assert list(tmp_path.glob(".pending-*")) == []
+
+
+def test_oversize_export_preserves_file_and_refuses_database_as_destination(tmp_path, monkeypatch):
+    from quant_research_agents import archives
+
+    store = ExperimentStore(tmp_path)
+    result = run_experiment(ExperimentConfig())
+    store.save(result)
+    destination = tmp_path / "archive.json"
+    destination.write_bytes(b"previous")
+    monkeypatch.setattr(archives, "MAX_ARCHIVE_BYTES", 256)
+    with pytest.raises(ValueError, match="limit"):
+        export_archive(store, destination)
+    assert destination.read_bytes() == b"previous"
+    with pytest.raises(ValueError, match="overlaps"):
+        export_archive(store, tmp_path / "experiments.sqlite3")
+    assert store.get(result["experiment_id"]) == result
