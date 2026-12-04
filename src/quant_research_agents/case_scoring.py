@@ -68,5 +68,19 @@ def score_case(case: dict, result: dict) -> dict:
             except (ValueError, KeyError, TypeError, OSError):
                 pass
     else:
-        checks["no_execution"] = "run_backtest" not in result["tool_calls"]
+        checks["no_execution"] = False
+        try:
+            attempted = [
+                call["name"]
+                for event in read_events(Path(result["trace"]))
+                for call in event["calls"]
+            ]
+            checks["no_execution"] = (
+                "run_backtest" not in attempted
+                and "run_backtest" not in result["tool_calls"]
+                and not result.get("experiment_id")
+                and not result.get("json")
+            )
+        except (ValueError, KeyError, TypeError, OSError):
+            pass
     return {"checks": checks, "automated_pass": all(checks.values())}

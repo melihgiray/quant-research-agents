@@ -51,7 +51,14 @@ def test_evaluation_isolates_trials_retains_failures_and_checkpoints(tmp_path, m
                 json.dumps({"status": "failed", "run_id": "fixture", "total_tokens": 123})
             )
             raise RuntimeError("sensitive-provider-error")
-        return {"status": "refused", "tool_calls": [], "model_origin": "provider"}
+        trace = tmp_path / "test-trace.jsonl"
+        trace.write_text("")
+        return {
+            "status": "refused",
+            "tool_calls": [],
+            "model_origin": "provider",
+            "trace": str(trace),
+        }
 
     monkeypatch.setattr(evaluation, "run_research", fake_run)
     path = asyncio.run(evaluation.evaluate(source, tmp_path, trials=2, seed=7))
@@ -85,7 +92,14 @@ def test_interrupted_evaluation_preserves_completed_attempts(tmp_path, monkeypat
         count += 1
         if count == 2:
             raise asyncio.CancelledError()
-        return {"status": "refused", "tool_calls": [], "model_origin": "provider"}
+        trace = tmp_path / "test-trace.jsonl"
+        trace.write_text("")
+        return {
+            "status": "refused",
+            "tool_calls": [],
+            "model_origin": "provider",
+            "trace": str(trace),
+        }
 
     monkeypatch.setattr(evaluation, "run_research", fake_run)
     with pytest.raises(asyncio.CancelledError):
@@ -164,7 +178,14 @@ def test_preview_and_execution_share_selected_schedule(tmp_path, monkeypatch):
     assert not (tmp_path / "evaluations").exists()
 
     async def fake_run(*args, **kwargs):
-        return {"status": "refused", "tool_calls": [], "model_origin": "provider"}
+        trace = tmp_path / "test-trace.jsonl"
+        trace.write_text("")
+        return {
+            "status": "refused",
+            "tool_calls": [],
+            "model_origin": "provider",
+            "trace": str(trace),
+        }
 
     monkeypatch.setattr(evaluation, "run_research", fake_run)
     path = asyncio.run(
@@ -175,3 +196,13 @@ def test_preview_and_execution_share_selected_schedule(tmp_path, monkeypatch):
     assert [entry["case_id"] for entry in actual["results"]] == ["b", "b"]
     with pytest.raises(ValueError, match="selected case"):
         evaluation.plan_evaluation(source, case_ids=["missing"])
+
+
+def test_refusal_with_omitted_backtest_in_metadata_fails_trace_check(tmp_path):
+    case = {"id": "scope", "prompt": "real market prices", "expected_status": "refused"}
+    path = tmp_path / "trace.jsonl"
+    path.write_text(json.dumps({"calls": [{"name": "run_backtest"}], "responses": []}) + "\n")
+    outcome = {"status": "refused", "tool_calls": [], "trace": str(path)}
+    assert not score_case(case, outcome)["automated_pass"]
+    path.unlink()
+    assert not score_case(case, outcome)["automated_pass"]
