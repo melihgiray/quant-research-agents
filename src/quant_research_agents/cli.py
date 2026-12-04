@@ -144,6 +144,11 @@ def main() -> int:
     retrieval_compare.add_argument("--left-min-score", type=float, default=0)
     retrieval_compare.add_argument("--right-min-score", type=float, default=0)
     commands.add_parser("pilot", help="Run the four-case/architecture integration attempts offline")
+    pairs = commands.add_parser(
+        "compare-pilots", help="Compare matching offline multi-agent cases across frameworks"
+    )
+    pairs.add_argument("left", type=Path)
+    pairs.add_argument("right", type=Path)
     args = parser.parse_args()
     try:
         limits = (
@@ -155,6 +160,14 @@ def main() -> int:
             if args.command in {"demo", "run", "evaluate", "plan-evaluation"}
             else None
         )
+        if args.command == "compare-pilots":
+            from .pilot_comparison import compare_pilots
+
+            result = compare_pilots(
+                json.loads(args.left.read_text()), json.loads(args.right.read_text())
+            )
+            print(json.dumps(result, indent=2))
+            return int(not result["all_matched"])
         if args.command == "pilot":
             from .pilot import adk_pilot
 
