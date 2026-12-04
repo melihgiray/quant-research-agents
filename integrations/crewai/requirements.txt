@@ -1,0 +1,5 @@
+# Install in a dedicated environment. ADK 2.14.1 needs google-genai >=2.30
+# while CrewAI's Gemini extra pins google-genai ~=1.65.0.
+crewai[google-genai]==1.15.49
+numpy==2.5.5
+pandas==3.1.1
