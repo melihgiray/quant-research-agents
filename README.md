@@ -54,6 +54,10 @@ an explicit `incomparable` result instead of a misleading metric difference.
 `demo` follows one fixed script. It does not answer arbitrary questions and its
 results are not an evaluation of LLM quality. [Sample report](docs/example-report.md).
 
+## Research with a local dataset
+
+Import a daily-price CSV with its source and license, run a Python experiment, and verify the result from the registered file. A worked example takes two cost configurations through SQL export, restore, and replay. [Local experiment walkthrough](docs/LOCAL_EXPERIMENTS.md).
+
 ## Run with Gemini
 
 ```sh
@@ -159,6 +163,7 @@ and unavailable APIs produce explicit tool statuses, not fabricated observations
 ## Evaluate the agents
 
 ```sh
+quant-agents plan-evaluation --case-id default-comparison --trials 2
 quant-agents evaluate --live --cases evals/cases.json
 # Optional repeated trials (48 live runs for the eight supplied cases):
 quant-agents evaluate --live --trials 3 --seed 42
@@ -182,7 +187,7 @@ cost remain `null`, never zero. See [evaluation protocol](docs/EVALUATION.md).
   a source supports every sentence. Free-form interpretation remains model output.
 - Live Gemini behavior and live FRED access require credentials and have not been
   verified in this initial implementation. FRED failure paths use mocked HTTP tests.
-- Full hybrid retrieval, real market data, the original walk-forward engine,
+- Full hybrid retrieval, a bundled market-data feed, the original walk-forward engine,
   persistent conversational sessions, CrewAI, and a second LLM provider are planned.
 - Current requests are one experiment per session; no live trading or arbitrary
   SQL/code execution is exposed to the model.

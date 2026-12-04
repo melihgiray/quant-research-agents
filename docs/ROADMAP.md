@@ -19,7 +19,7 @@
 
 - [ ] Integrate the existing quant-retrieval hybrid pipeline behind the evidence API.
 - [ ] Measure retrieval quality on methodology questions before switching defaults.
-- [ ] Add a real dataset import contract with provenance and explicit user selection.
+- [x] Register a local daily-price CSV with provenance and select it explicitly for a Python experiment.
 - [ ] Wrap the full quant-research-system engine, including walk-forward splits and costs.
 - [ ] Add point-in-time macro data only if it becomes a strategy input.
 

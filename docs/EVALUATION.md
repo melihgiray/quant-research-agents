@@ -9,6 +9,18 @@ only; abstention accuracy uses unanswerable cases only. An absent group produces
 `null`, not a perfect score. The result retains each ranked list and fingerprints
 the cases and corpus. This small development set is not a general RAG benchmark.
 
+Compare two search settings on the same labeled queries from the repository root.
+
+```sh
+quant-agents search "turnover costs" --limit 2
+quant-agents compare-retrieval --left-k 1 --right-k 3
+quant-agents plan-evaluation --case-id default-comparison --trials 2
+```
+
+Precision divides relevant hits by the number of requested slots. Binary nDCG discounts relevant documents that rank farther down the list. The comparison includes both ranked lists for each query and records where nDCG or abstention changed. Supply the same local JSON corpus and labels with `--corpus` and `--cases` to evaluate another collection.
+
+The evaluation preview above schedules four attempts across two architectures and two trials. It prints their order and combined call allowance without contacting Gemini. Use the same case, trial, architecture and seed options on `evaluate --live` to execute that schedule.
+
 ## Current evidence
 
 The automated tests exercise mathematical invariants, SQL persistence, API failure
@@ -56,8 +68,12 @@ failed review; the multi-agent workflow still contains its initial reviewer.
 7. Include a no-reviewer ablation and a single-agent baseline. Add CrewAI only once
    the ADK baseline is stable, keeping data and tools identical.
 
-The current automated pass flag only checks output status, required tool presence,
-requested configuration and whether refusal avoided execution. It is not a proxy
+The paired summary matches single-agent and multi-agent attempts by case ID and trial.
+It counts both passing, both failing, and each architecture passing alone. Only complete
+pairs contribute to the paired pass-rate difference. Interrupted or single-architecture
+runs can leave unmatched attempts, which the summary lists separately.
+
+A completed case must produce a verified live report and match the expected configuration and required tools. A refusal case must avoid execution and satisfy any required tool checks. It is not a proxy
 for every quality dimension above. Citation IDs alone do not establish entailment.
 Scripted fault-injection tests cover incorrect numbers and invented citations,
 successful correction, exhaustion after one correction, and no re-execution during
