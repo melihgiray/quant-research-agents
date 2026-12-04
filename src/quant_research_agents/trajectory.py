@@ -13,7 +13,9 @@ def read_events(path: Path):
             yield event
 
 
-def matches_experiment(events, experiment: dict) -> bool:
+def matches_experiment(events, experiment: dict, cited_evidence=()) -> bool:
+    required = {(item["id"], item["content_sha256"]) for item in cited_evidence}
+    retrieved = set()
     pending = []
     evidence = history = accepted = False
     target = experiment["experiment_id"]
@@ -37,6 +39,11 @@ def matches_experiment(events, experiment: dict) -> bool:
                 continue
             if call["name"] == "search_methodology" and data.get("documents"):
                 evidence = True
+                retrieved.update(
+                    (doc.get("id"), doc.get("content_sha256"))
+                    for doc in data["documents"]
+                    if isinstance(doc, dict)
+                )
             if call["name"] == "list_experiments" and isinstance(data.get("experiments"), list):
                 history = True
             if call["name"] == "run_backtest":
@@ -48,4 +55,4 @@ def matches_experiment(events, experiment: dict) -> bool:
                 ):
                     return False
                 accepted = True
-    return accepted and not pending
+    return accepted and not pending and required <= retrieved

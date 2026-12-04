@@ -50,7 +50,9 @@ def score_case(case: dict, result: dict) -> dict:
                 verify_payload(report)
                 checks["tool_execution"] = result.get("experiment_id") == report["experiment"][
                     "experiment_id"
-                ] and matches_experiment(read_events(Path(result["trace"])), report["experiment"])
+                ] and matches_experiment(
+                    read_events(Path(result["trace"])), report["experiment"], report["evidence"]
+                )
                 expected_mode = {
                     "provider": "live",
                     "injected": "injected",

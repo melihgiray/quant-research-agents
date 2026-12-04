@@ -18,3 +18,22 @@ def test_backtest_cannot_start_before_successful_prerequisites():
     assert not matches_experiment(search + run[:1] + history + run[1:], result)
     assert not matches_experiment(search + history + run[:-1], result)
     assert not matches_experiment(search + history + run, {**result, "experiment_id": "wrong"})
+
+
+def test_cited_document_must_match_retrieved_version():
+    exp = {"experiment_id": "id", "manifest": {"config": {}}}
+    doc = {"id": "note", "content_sha256": "a"}
+    events = []
+    for name, data in [
+        ("search_methodology", {"documents": [doc]}),
+        ("list_experiments", {"experiments": []}),
+        ("run_backtest", exp),
+    ]:
+        events.extend(
+            [
+                {"calls": [{"name": name, "args": {}}], "responses": []},
+                {"calls": [], "responses": [{"name": name, "response": {"status": "ok", **data}}]},
+            ]
+        )
+    assert matches_experiment(events, exp, [doc])
+    assert not matches_experiment(events, exp, [{**doc, "content_sha256": "b"}])
