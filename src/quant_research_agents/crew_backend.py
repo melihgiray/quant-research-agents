@@ -1,14 +1,18 @@
 """CrewAI runner components. Import in the separate CrewAI environment."""
 
 import json
+import time
 import uuid
+from datetime import datetime, timezone
 
 from crewai import Agent, Crew, Task
 
+from .artifacts import write_json
 from .crew_tools import CrewSession
 from .models import Plan, Review
 from .operations import ResearchOperations
 from .policy import POLICY, REVIEW_RULES
+from .provenance import capture_provenance
 from .reporting import write_report
 from .review_gate import checked_review
 
@@ -96,21 +100,48 @@ def review_result(session, llm):
 
 
 def run_crew(request, workspace, model_factory, *, mode="injected"):
+    if mode not in {"scripted", "injected"}:
+        raise ValueError("a supplied CrewAI model factory requires scripted or injected mode")
     run_id = uuid.uuid4().hex
-    plan = plan_request(request, model_factory("coordinator"))
-    session = CrewSession(ResearchOperations(workspace), plan)
+    directory = workspace / "runs" / run_id
+    directory.mkdir(parents=True)
+    started = time.monotonic()
     result = {
         "framework": "crewai",
+        "model_origin": mode,
         "run_id": run_id,
         "architecture": "multi",
         "mode": mode,
-        "plan": plan.model_dump(),
+        "request": request,
+        "status": "running",
+        "provenance": capture_provenance(),
+        "created_at": datetime.now(timezone.utc).isoformat(),
     }
+    destination = directory / "run.json"
+    write_json(destination, result)
+    try:
+        result.update(_run_stages(request, workspace, directory, model_factory, result))
+        return result
+    except (Exception, KeyboardInterrupt) as error:
+        result.update(
+            status="interrupted" if isinstance(error, KeyboardInterrupt) else "failed",
+            error_type=type(error).__name__,
+        )
+        raise
+    finally:
+        result["elapsed_seconds"] = round(time.monotonic() - started, 3)
+        write_json(destination, result)
+
+
+def _run_stages(request, workspace, directory, model_factory, result):
+    plan = plan_request(request, model_factory("coordinator"))
+    result["plan"] = plan.model_dump()
+    session = CrewSession(ResearchOperations(workspace), plan)
     if plan.decision == "refuse":
         return {**result, "status": "refused", "reason": plan.reason}
     execute_plan(session, model_factory)
     review, experiment = review_result(session, model_factory("reviewer"))
     paths = write_report(
-        workspace / "runs" / run_id / "report", review, experiment, session.state["evidence"], mode
+        directory / "report", review, experiment, session.state["evidence"], result["mode"]
     )
     return {**result, **paths, "status": "completed", "experiment_id": experiment["experiment_id"]}

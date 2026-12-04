@@ -48,6 +48,7 @@ def capture_provenance() -> dict:
     for name in (
         "quant-research-agents",
         "google-adk",
+        "crewai",
         "google-genai",
         "numpy",
         "pandas",

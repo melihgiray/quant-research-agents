@@ -17,3 +17,20 @@ def test_scripted_crew_report_matches_canonical_twenty_bps_experiment(tmp_path):
     expected = run_experiment(ExperimentConfig(cost_bps=20))
     assert result["experiment_id"] == expected["experiment_id"]
     assert verify_report(Path(result["json"]))["status"] == "verified"
+
+
+def test_failed_crew_preserves_sanitized_metadata(tmp_path):
+    import json
+
+    import pytest
+
+    def fail(role):
+        raise RuntimeError("sensitive exception details")
+
+    with pytest.raises(RuntimeError):
+        run_crew("pilot", tmp_path, fail)
+    path = next(tmp_path.rglob("run.json"))
+    metadata = json.loads(path.read_text())
+    assert metadata["status"] == "failed" and metadata["model_origin"] == "injected"
+    assert metadata["provenance"]["packages"]["crewai"]
+    assert "sensitive exception details" not in path.read_text()
