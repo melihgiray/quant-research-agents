@@ -74,6 +74,7 @@ async def run_research(
         "architecture": architecture,
         "model": None if origin == "injected" else model_name,
         "request": request,
+        "trace": str((directory / "trace.jsonl").resolve()),
         "status": "running",
         "prompt_tokens": 0,
         "output_tokens": 0,
@@ -115,7 +116,7 @@ async def run_research(
                     run_config=RunConfig(max_llm_calls=limits.max_llm_calls),
                 ):
                     calls = [
-                        {"name": call.name, "args": call.args}
+                        {"id": call.id, "name": call.name, "args": call.args}
                         for call in event.get_function_calls()
                     ]
                     metadata["tool_calls"].extend(call["name"] for call in calls)

@@ -15,6 +15,7 @@ from .artifacts import write_json
 from .evidence import content_digest
 from .models import ExperimentConfig, RunLimits, StrictModel
 from .runtime import run_research
+from .trajectory import matches_experiment, read_events
 from .verification import verify_payload
 
 
@@ -50,11 +51,14 @@ def score_case(case: dict, result: dict) -> dict:
         "required_tools": set(case["required_tools"]) <= set(result["tool_calls"]),
     }
     if case["expected_status"] == "completed":
-        checks.update(validated_report=False, requested_configuration=False)
+        checks.update(validated_report=False, requested_configuration=False, tool_execution=False)
         if result.get("json"):
             try:
                 report = json.loads(Path(result["json"]).read_text())
                 verify_payload(report)
+                checks["tool_execution"] = result.get("experiment_id") == report["experiment"][
+                    "experiment_id"
+                ] and matches_experiment(read_events(Path(result["trace"])), report["experiment"])
                 checks["validated_report"] = report["mode"] == "live"
                 checks["requested_configuration"] = all(
                     report["experiment"]["manifest"]["config"].get(key) == value
