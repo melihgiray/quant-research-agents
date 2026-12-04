@@ -14,6 +14,15 @@ def test_scripted_crew_report_matches_canonical_twenty_bps_experiment(tmp_path):
         lambda role: CrewFixture(role, "higher-cost"),
         mode="scripted",
     )
+    from quant_research_agents.case_scoring import score_case
+
+    case = {
+        "id": "higher-cost",
+        "prompt": "Compare",
+        "expected_status": "completed",
+        "expected_config": {"cost_bps": 20},
+    }
+    assert score_case(case, result)["automated_pass"]
     expected = run_experiment(ExperimentConfig(cost_bps=20))
     assert result["experiment_id"] == expected["experiment_id"]
     from quant_research_agents.trajectory import matches_experiment, read_events
