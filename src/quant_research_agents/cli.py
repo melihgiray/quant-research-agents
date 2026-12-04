@@ -143,6 +143,7 @@ def main() -> int:
     retrieval_compare.add_argument("--right-k", type=int, default=3)
     retrieval_compare.add_argument("--left-min-score", type=float, default=0)
     retrieval_compare.add_argument("--right-min-score", type=float, default=0)
+    commands.add_parser("pilot", help="Run the four-case/architecture integration attempts offline")
     args = parser.parse_args()
     try:
         limits = (
@@ -154,7 +155,13 @@ def main() -> int:
             if args.command in {"demo", "run", "evaluate", "plan-evaluation"}
             else None
         )
-        if args.command == "plan-evaluation":
+        if args.command == "pilot":
+            from .pilot import adk_pilot
+
+            result = asyncio.run(adk_pilot(args.workspace))
+            print(json.dumps(result, indent=2))
+            return int(result["status"] != "passed")
+        elif args.command == "plan-evaluation":
             result = plan_evaluation(
                 args.cases, args.trials, args.seed, limits, args.case_id, args.architecture
             )
