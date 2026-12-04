@@ -37,7 +37,7 @@ def main() -> int:
     live.add_argument("prompt", nargs="?", default=DEFAULT_REQUEST)
     live.add_argument("--architecture", choices=["multi", "single"], default="multi")
     history = commands.add_parser("history", help="Page through experiment records from SQL")
-    history.add_argument("--limit", type=int, default=5)
+    history.add_argument("--limit", type=int, help="Page size, from 1 to 20")
     history.add_argument("--before", help="Continue after the previous next_cursor")
     commands.add_parser(
         "doctor", help="Check local setup without network calls or credential disclosure"
@@ -246,9 +246,11 @@ def main() -> int:
         elif args.command == "doctor":
             result = diagnose(args.workspace)
         elif args.command == "history":
-            result = ExperimentStore(args.workspace, os.getenv("DATABASE_URL")).page(
-                args.limit, args.before
-            )
+            store = ExperimentStore(args.workspace, os.getenv("DATABASE_URL"))
+            if args.limit is None and args.before is None:
+                result = store.recent()
+            else:
+                result = store.page(5 if args.limit is None else args.limit, args.before)
         elif args.command == "evaluate":
             if not (
                 os.getenv("GOOGLE_API_KEY")

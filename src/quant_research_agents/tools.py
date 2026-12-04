@@ -3,6 +3,7 @@ from pathlib import Path
 
 from google.adk.tools import ToolContext
 
+from .data import DATASET_ID
 from .experiment import run_experiment
 from .fred import fetch_context
 from .models import ExperimentConfig, Plan
@@ -40,13 +41,13 @@ class ResearchTools:
         return {"status": "ok" if hits else "no_evidence", "documents": hits}
 
     def list_experiments(self, limit: int, tool_context: ToolContext) -> dict:
-        """Read recent experiments through a bounded, parameterized SQL query.
+        """Read recent experiments on the bundled synthetic dataset from SQL.
 
         Args:
             limit: Number of recent records, between 1 and 20.
         """
         try:
-            records = self.store.recent(limit)
+            records = self.store.recent(limit, dataset_id=DATASET_ID)
             tool_context.state["history_checked"] = True
             return {"status": "ok", "experiments": records}
         except ValueError as error:

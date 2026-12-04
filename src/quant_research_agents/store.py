@@ -99,26 +99,40 @@ class ExperimentStore:
         validate_result(result)
         return result
 
-    def recent(self, limit: int = 5) -> list[dict]:
-        return self.page(limit)["experiments"]
+    def recent(self, limit: int = 5, *, dataset_id: str | None = None) -> list[dict]:
+        return self.page(limit, dataset_id=dataset_id)["experiments"]
 
-    def page(self, limit: int = 5, before: str | None = None) -> dict:
+    def page(
+        self, limit: int = 5, before: str | None = None, *, dataset_id: str | None = None
+    ) -> dict:
         """Stable keyset pagination, including tied creation timestamps."""
         if type(limit) is not int or not 1 <= limit <= 20:
             raise ValueError("limit must be an integer between 1 and 20")
-        clause, values = "", []
+        conditions, values = [], []
+        if dataset_id is not None:
+            field = (
+                "result_json::jsonb #>> '{manifest,dataset_id}'"
+                if self.database_url
+                else "json_extract(result_json, '$.manifest.dataset_id')"
+            )
+            conditions.append(f"{field} = ?")
+            values.append(dataset_id)
         with self.connect() as conn:
             if before is not None:
                 if not re.fullmatch(r"[a-f0-9]{20}", before):
                     raise ValueError("history cursor must be an experiment ID")
                 row = conn.execute(
-                    self._sql("SELECT created_at FROM experiments WHERE experiment_id = ?"),
-                    (before,),
+                    self._sql(
+                        "SELECT created_at FROM experiments WHERE "
+                        + " AND ".join([*conditions, "experiment_id = ?"])
+                    ),
+                    (*values, before),
                 ).fetchone()
                 if row is None:
                     raise ValueError("history cursor was not found")
-                clause = "WHERE (created_at < ? OR (created_at = ? AND experiment_id < ?)) "
-                values = [row["created_at"], row["created_at"], before]
+                conditions.append("(created_at < ? OR (created_at = ? AND experiment_id < ?))")
+                values.extend([row["created_at"], row["created_at"], before])
+            clause = ("WHERE " + " AND ".join(conditions) + " ") if conditions else ""
             rows = conn.execute(
                 self._sql(
                     "SELECT experiment_id, created_at, result_json FROM experiments "

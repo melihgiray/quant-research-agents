@@ -65,3 +65,32 @@ def test_imported_replay_detects_coherent_fabrication(tmp_path):
     validate_result(result)
     with pytest.raises(ValueError, match="fresh replay"):
         replay_experiment(result, tmp_path)
+
+
+def test_agent_history_excludes_imported_metadata_before_applying_limit(tmp_path):
+    from types import SimpleNamespace
+
+    from quant_research_agents.experiment import run_experiment
+    from quant_research_agents.tools import ResearchTools
+
+    store = ExperimentStore(tmp_path)
+    fixture = run_experiment(ExperimentConfig())
+    store.save(fixture)
+    path = tmp_path / "private.csv"
+    demo_prices().to_csv(path, index_label="date")
+    record = DatasetRegistry(tmp_path).register(
+        path,
+        {
+            "name": "private",
+            "source": "private provenance",
+            "license": "private",
+            "adjustment": "unknown",
+            "synthetic": True,
+        },
+    )
+    imported = save_registered(tmp_path, record["dataset_id"], ExperimentConfig())
+    assert store.recent(1)[0]["experiment_id"] == imported["experiment_id"]
+    context = SimpleNamespace(state={})
+    history = ResearchTools(tmp_path).list_experiments(1, context)
+    assert [r["experiment_id"] for r in history["experiments"]] == [fixture["experiment_id"]]
+    assert context.state["history_checked"]
