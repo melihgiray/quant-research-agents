@@ -13,3 +13,16 @@ def test_live_path_requires_a_provider_and_valid_model(monkeypatch, tmp_path):
         gemini_factory(None)
     with pytest.raises(ValueError, match="supplied"):
         run_crew("research", tmp_path, lambda role: object(), mode="live")
+
+
+def test_two_provider_roles_share_one_call_allowance(monkeypatch):
+    from quant_research_agents.crew_provider import GeminiCompletion, ModelCallBudget
+
+    monkeypatch.setenv("GOOGLE_API_KEY", "offline-placeholder-for-unit-test")
+    monkeypatch.setattr(GeminiCompletion, "call", lambda *args, **kwargs: "mock response")
+    budget = ModelCallBudget(1)
+    factory = gemini_factory("gemini-example", budget)
+    assert factory("coordinator").call("plan") == "mock response"
+    with pytest.raises(RuntimeError, match="allowance exhausted"):
+        factory("analyst").call("execute")
+    assert budget.used == 1

@@ -99,13 +99,17 @@ def review_result(session, llm):
     return checked_review(session.service, session.state)
 
 
-def run_crew(request, workspace, model_factory=None, *, mode="injected", model_name=None):
+def run_crew(
+    request, workspace, model_factory=None, *, mode="injected", model_name=None, max_llm_calls=16
+):
+    budget = None
     if model_factory is None:
         if mode != "live":
             raise ValueError("offline CrewAI runs require a model fixture")
-        from .crew_provider import gemini_factory
+        from .crew_provider import ModelCallBudget, gemini_factory
 
-        model_factory = gemini_factory(model_name)
+        budget = ModelCallBudget(max_llm_calls)
+        model_factory = gemini_factory(model_name, budget)
     elif mode not in {"scripted", "injected"}:
         raise ValueError("a supplied CrewAI model factory requires scripted or injected mode")
     run_id = uuid.uuid4().hex
@@ -145,6 +149,8 @@ def run_crew(request, workspace, model_factory=None, *, mode="injected", model_n
         )
         raise
     finally:
+        if budget is not None:
+            result.update(max_llm_calls=budget.limit, model_calls=budget.used)
         result["elapsed_seconds"] = round(time.monotonic() - started, 3)
         write_json(destination, result)
 

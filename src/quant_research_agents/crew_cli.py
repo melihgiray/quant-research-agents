@@ -17,6 +17,9 @@ def main():
     selection.add_argument(
         "--case", choices=["higher-cost", "real-data-required"], default="higher-cost"
     )
+    parser.add_argument(
+        "--max-llm-calls", type=int, default=16, help="Shared live model invocation allowance"
+    )
     args = parser.parse_args()
     # Configure local storage before importing the framework.
     os.environ.setdefault("CREWAI_STORAGE_DIR", str((args.workspace / ".crew").resolve()))
@@ -35,7 +38,13 @@ def main():
         load_dotenv(Path.cwd() / ".env")
         if not args.model:
             parser.error("--live-prompt requires --model")
-        result = run_crew(args.live_prompt, args.workspace, mode="live", model_name=args.model)
+        result = run_crew(
+            args.live_prompt,
+            args.workspace,
+            mode="live",
+            model_name=args.model,
+            max_llm_calls=args.max_llm_calls,
+        )
     else:
         if args.model:
             parser.error("--model requires --live-prompt")
