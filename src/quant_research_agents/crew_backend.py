@@ -99,8 +99,14 @@ def review_result(session, llm):
     return checked_review(session.service, session.state)
 
 
-def run_crew(request, workspace, model_factory, *, mode="injected"):
-    if mode not in {"scripted", "injected"}:
+def run_crew(request, workspace, model_factory=None, *, mode="injected", model_name=None):
+    if model_factory is None:
+        if mode != "live":
+            raise ValueError("offline CrewAI runs require a model fixture")
+        from .crew_provider import gemini_factory
+
+        model_factory = gemini_factory(model_name)
+    elif mode not in {"scripted", "injected"}:
         raise ValueError("a supplied CrewAI model factory requires scripted or injected mode")
     run_id = uuid.uuid4().hex
     directory = workspace / "runs" / run_id
@@ -108,7 +114,8 @@ def run_crew(request, workspace, model_factory, *, mode="injected"):
     started = time.monotonic()
     result = {
         "framework": "crewai",
-        "model_origin": mode,
+        "model_origin": "provider" if mode == "live" else mode,
+        "model": model_name if mode == "live" else None,
         "run_id": run_id,
         "architecture": "multi",
         "mode": mode,
