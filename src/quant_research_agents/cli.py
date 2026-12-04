@@ -7,6 +7,7 @@ from pathlib import Path
 from dotenv import load_dotenv
 
 from .archives import export_archive, import_archive
+from .catalog import AGENT_CASES, RETRIEVAL_CASES
 from .comparison import compare_experiments
 from .dataset_registry import DatasetRegistry
 from .datasets import inspect_dataset
@@ -49,13 +50,13 @@ def main() -> int:
         required=True,
         help="Acknowledge that this makes billable model calls",
     )
-    evaluation.add_argument("--cases", type=Path, default=Path("evals/cases.json"))
+    evaluation.add_argument("--cases", type=Path, default=AGENT_CASES)
     evaluation.add_argument("--trials", type=int, default=1, help="Repetitions per case, 1 to 20")
     evaluation.add_argument("--seed", type=int, default=42, help="Execution-order shuffle seed")
     preview = commands.add_parser(
         "plan-evaluation", help="Preview the exact evaluation schedule without model calls"
     )
-    preview.add_argument("--cases", type=Path, default=Path("evals/cases.json"))
+    preview.add_argument("--cases", type=Path, default=AGENT_CASES)
     preview.add_argument("--trials", type=int, default=1)
     preview.add_argument("--seed", type=int, default=42)
     for selection in (preview, evaluation):
@@ -72,7 +73,7 @@ def main() -> int:
     retrieval = commands.add_parser(
         "evaluate-retrieval", help="Score retrieval without model calls"
     )
-    retrieval.add_argument("--cases", type=Path, default=Path("evals/retrieval_cases.json"))
+    retrieval.add_argument("--cases", type=Path, default=RETRIEVAL_CASES)
     retrieval.add_argument("--corpus", type=Path)
     retrieval.add_argument("--min-score", type=float, default=0)
     retrieval.add_argument("--k", type=int, default=3)
@@ -136,7 +137,7 @@ def main() -> int:
     retrieval_compare = commands.add_parser(
         "compare-retrieval", help="Compare retrieval settings on the same labeled queries"
     )
-    retrieval_compare.add_argument("--cases", type=Path, default=Path("evals/retrieval_cases.json"))
+    retrieval_compare.add_argument("--cases", type=Path, default=RETRIEVAL_CASES)
     retrieval_compare.add_argument("--corpus", type=Path)
     retrieval_compare.add_argument("--left-k", type=int, default=3)
     retrieval_compare.add_argument("--right-k", type=int, default=3)

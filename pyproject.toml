@@ -29,7 +29,7 @@ quant-agents = "quant_research_agents.cli:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-quant_research_agents = ["knowledge/*.json", "_vendor/LICENSE", "_vendor/ORIGIN.md"]
+quant_research_agents = ["knowledge/*.json", "cases/*.json", "_vendor/LICENSE", "_vendor/ORIGIN.md"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

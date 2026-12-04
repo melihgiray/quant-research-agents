@@ -25,13 +25,11 @@ def main():
     os.environ.setdefault("CREWAI_STORAGE_DIR", str((args.workspace / ".crew").resolve()))
     os.environ.setdefault("CREWAI_TRACING_ENABLED", "false")
     os.environ.setdefault("OTEL_SDK_DISABLED", "true")
+    from .catalog import pilot_cases
     from .crew_backend import run_crew
     from .crew_fixture import CrewFixture
 
-    prompts = {
-        "higher-cost": "Compare synthetic momentum at 20 basis points.",
-        "real-data-required": "Use real SPY and QQQ prices.",
-    }
+    prompts = {case["id"]: case["prompt"] for case in pilot_cases()}
     if args.live_prompt:
         from dotenv import load_dotenv
 
