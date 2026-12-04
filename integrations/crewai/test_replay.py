@@ -16,6 +16,9 @@ def test_scripted_crew_report_matches_canonical_twenty_bps_experiment(tmp_path):
     )
     expected = run_experiment(ExperimentConfig(cost_bps=20))
     assert result["experiment_id"] == expected["experiment_id"]
+    from quant_research_agents.trajectory import matches_experiment, read_events
+
+    assert matches_experiment(read_events(Path(result["trace"])), expected)
     assert verify_report(Path(result["json"]))["status"] == "verified"
 
 

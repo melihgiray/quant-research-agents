@@ -120,7 +120,16 @@ def run_crew(request, workspace, model_factory, *, mode="injected"):
     destination = directory / "run.json"
     write_json(destination, result)
     try:
-        result.update(_run_stages(request, workspace, directory, model_factory, result))
+        result["trace"] = str((directory / "trace.jsonl").resolve())
+        result["tool_calls"] = []
+        with (directory / "trace.jsonl").open("x", encoding="utf-8") as trace:
+
+            def emit(event):
+                trace.write(json.dumps(event, allow_nan=False) + "\n")
+                trace.flush()
+                result["tool_calls"].extend(call["name"] for call in event["calls"])
+
+            result.update(_run_stages(request, workspace, directory, model_factory, result, emit))
         return result
     except (Exception, KeyboardInterrupt) as error:
         result.update(
@@ -133,10 +142,10 @@ def run_crew(request, workspace, model_factory, *, mode="injected"):
         write_json(destination, result)
 
 
-def _run_stages(request, workspace, directory, model_factory, result):
+def _run_stages(request, workspace, directory, model_factory, result, emit):
     plan = plan_request(request, model_factory("coordinator"))
     result["plan"] = plan.model_dump()
-    session = CrewSession(ResearchOperations(workspace), plan)
+    session = CrewSession(ResearchOperations(workspace), plan, emit)
     if plan.decision == "refuse":
         return {**result, "status": "refused", "reason": plan.reason}
     execute_plan(session, model_factory)
