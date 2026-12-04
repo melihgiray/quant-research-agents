@@ -58,3 +58,29 @@ def test_summary_rejects_scripted_results_in_live_envelope():
 
 def test_empty_evaluation_has_no_invented_scores():
     assert summarize_evaluation({"mode": "live", "results": []})["architectures"] == {}
+
+
+def test_pairs_match_by_case_and_trial_and_retain_failed_and_partial_attempts():
+    def entry(case, trial, architecture, passed):
+        return {
+            "case_id": case,
+            "trial": trial,
+            "architecture": architecture,
+            "automated_pass": passed,
+            "run": None,
+        }
+
+    entries = [
+        entry("a", 2, "multi", True),
+        entry("b", 1, "single", True),
+        entry("a", 1, "single", False),
+        entry("a", 2, "single", True),
+        entry("a", 1, "multi", True),
+    ]
+    pairs = summarize_evaluation({"mode": "live", "results": entries})["paired_outcomes"]
+    assert pairs["both_passed"] == pairs["multi_only_passed"] == 1
+    assert pairs["complete_pairs"] == 2
+    assert pairs["pass_rate_delta_multi_minus_single"] == 0.5
+    assert pairs["unmatched"] == [{"case_id": "b", "trial": 1, "recorded": ["single"]}]
+    with pytest.raises(ValueError, match="duplicate attempt"):
+        summarize_evaluation({"mode": "live", "results": [*entries, entries[0]]})

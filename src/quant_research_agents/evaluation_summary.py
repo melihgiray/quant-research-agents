@@ -18,6 +18,49 @@ def _nonnegative(value, name):
     return value
 
 
+def _compare_pairs(results: list[dict]) -> dict:
+    """Match recorded attempts by case and trial regardless of execution order."""
+    pairs = {}
+    unkeyed = 0
+    for entry in results:
+        case, trial = entry.get("case_id"), entry.get("trial")
+        if case is None or trial is None:
+            unkeyed += 1
+            continue
+        if not isinstance(case, str) or type(trial) is not int or trial < 1:
+            raise ValueError("pairing requires a case ID and positive trial number")
+        architecture = entry["architecture"]
+        if architecture not in {"single", "multi"} or type(entry.get("automated_pass")) is not bool:
+            raise ValueError("each paired attempt needs a known architecture and pass flag")
+        pair = pairs.setdefault((case, trial), {})
+        if architecture in pair:
+            raise ValueError("duplicate attempt for one case, trial and architecture")
+        pair[architecture] = entry["automated_pass"]
+
+    counts = {"both_passed": 0, "both_failed": 0, "single_only_passed": 0, "multi_only_passed": 0}
+    unmatched = []
+    for (case, trial), pair in sorted(pairs.items()):
+        if len(pair) != 2:
+            unmatched.append({"case_id": case, "trial": trial, "recorded": list(pair)})
+        elif pair["single"] == pair["multi"]:
+            counts["both_passed" if pair["single"] else "both_failed"] += 1
+        else:
+            counts["single_only_passed" if pair["single"] else "multi_only_passed"] += 1
+    complete = sum(counts.values())
+    return {
+        "complete_pairs": complete,
+        **counts,
+        "pass_rate_delta_multi_minus_single": (
+            counts["multi_only_passed"] - counts["single_only_passed"]
+        )
+        / complete
+        if complete
+        else None,
+        "unmatched": unmatched,
+        "attempts_missing_pair_keys": unkeyed,
+    }
+
+
 def summarize_evaluation(payload: dict) -> dict:
     if payload.get("mode") != "live":
         raise ValueError("agent quality summaries require a live evaluation artifact")
@@ -81,5 +124,6 @@ def summarize_evaluation(payload: dict) -> dict:
         "recorded_attempts": len(results),
         "scheduled_runs": payload.get("scheduled_runs"),
         "architectures": groups,
+        "paired_outcomes": _compare_pairs(results),
         "limits": "Descriptive development-set statistics, not evidence of superiority. All recorded failures remain in pass-rate denominators. Latency uses recorded durations, including failures; p95 is nearest-rank. Token/cost sums cover observed values only, never missing usage. Check model, source and runtime settings before comparison.",
     }
