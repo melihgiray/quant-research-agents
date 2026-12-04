@@ -73,6 +73,8 @@ def summarize_evaluation(payload: dict) -> dict:
             raise ValueError(
                 "cannot summarize scripted or unlabeled runs as live model evaluations"
             )
+        if any(r.get("model_origin") in {"injected", "scripted"} for r in runs):
+            raise ValueError("injected and scripted runs cannot enter a live comparison")
         durations = [
             value
             for r in runs
@@ -101,6 +103,7 @@ def summarize_evaluation(payload: dict) -> dict:
             "attempted": len(entries),
             "automated_passes": passed,
             "automated_pass_rate": passed / len(entries),
+            "model_origins": dict(Counter(r.get("model_origin", "unknown") for r in runs)),
             "statuses": dict(
                 Counter((r.get("run") or {}).get("status", "unrecorded") for r in entries)
             ),

@@ -15,6 +15,7 @@ def test_real_adk_tool_execution_report_and_trace(tmp_path, monkeypatch, archite
     result = asyncio.run(run_research(DEFAULT_REQUEST, tmp_path, architecture, "scripted"))
     assert result["status"] == "completed"
     assert result["mode"] == "scripted"
+    assert result["model_origin"] == "scripted"
     assert result["total_tokens"] is None
     assert result["estimated_cost_usd"] is None
     assert result["review_repair_attempts"] == 0
@@ -222,5 +223,6 @@ def test_refused_request_does_not_execute_or_save_experiment(tmp_path, monkeypat
         )
     )
     assert result["status"] == "refused"
+    assert result["model_origin"] == "injected"
     assert result["tool_calls"] == []
     assert not (tmp_path / "experiments.sqlite3").exists()

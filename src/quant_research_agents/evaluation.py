@@ -150,6 +150,7 @@ async def evaluate(
     payload = {
         "mode": "live",
         "status": "running",
+        "required_model_origin": "provider",
         "started_at": datetime.now(timezone.utc).isoformat(),
         "cases_sha256": plan["cases_sha256"],
         "selected_cases_sha256": plan["selected_cases_sha256"],
@@ -188,7 +189,10 @@ async def evaluate(
                 outcome = await run_research(
                     case["prompt"], run_workspace, architecture, mode="live", limits=limits
                 )
-                entry.update(**score_case(case, outcome), run=outcome)
+                score = score_case(case, outcome)
+                score["checks"]["provider_run"] = outcome.get("model_origin") == "provider"
+                score["automated_pass"] = all(score["checks"].values())
+                entry.update(**score, run=outcome)
             except Exception as error:
                 artifacts = list((run_workspace / "runs").glob("*/run.json"))
                 entry.update(

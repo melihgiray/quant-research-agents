@@ -56,7 +56,15 @@ async def run_research(
         if mode == "scripted"
         else os.getenv("QUANT_MODEL", "gemini-flash-latest")
     )
+    origin = (
+        "injected"
+        if model_factory is not None
+        else "scripted"
+        if mode == "scripted"
+        else "provider"
+    )
     metadata = {
+        "model_origin": origin,
         "schema_version": 1,
         "runtime_settings": limits.model_dump(),
         "created_at": datetime.now(timezone.utc).isoformat(),
@@ -64,7 +72,7 @@ async def run_research(
         "run_id": run_id,
         "mode": mode,
         "architecture": architecture,
-        "model": model_name,
+        "model": None if origin == "injected" else model_name,
         "request": request,
         "status": "running",
         "prompt_tokens": 0,

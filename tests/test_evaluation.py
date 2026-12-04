@@ -51,7 +51,7 @@ def test_evaluation_isolates_trials_retains_failures_and_checkpoints(tmp_path, m
                 json.dumps({"status": "failed", "run_id": "fixture", "total_tokens": 123})
             )
             raise RuntimeError("sensitive-provider-error")
-        return {"status": "refused", "tool_calls": []}
+        return {"status": "refused", "tool_calls": [], "model_origin": "provider"}
 
     monkeypatch.setattr(evaluation, "run_research", fake_run)
     path = asyncio.run(evaluation.evaluate(source, tmp_path, trials=2, seed=7))
@@ -85,7 +85,7 @@ def test_interrupted_evaluation_preserves_completed_attempts(tmp_path, monkeypat
         count += 1
         if count == 2:
             raise asyncio.CancelledError()
-        return {"status": "refused", "tool_calls": []}
+        return {"status": "refused", "tool_calls": [], "model_origin": "provider"}
 
     monkeypatch.setattr(evaluation, "run_research", fake_run)
     with pytest.raises(asyncio.CancelledError):
@@ -164,7 +164,7 @@ def test_preview_and_execution_share_selected_schedule(tmp_path, monkeypatch):
     assert not (tmp_path / "evaluations").exists()
 
     async def fake_run(*args, **kwargs):
-        return {"status": "refused", "tool_calls": []}
+        return {"status": "refused", "tool_calls": [], "model_origin": "provider"}
 
     monkeypatch.setattr(evaluation, "run_research", fake_run)
     path = asyncio.run(
