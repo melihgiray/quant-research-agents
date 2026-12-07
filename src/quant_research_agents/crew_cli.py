@@ -41,8 +41,6 @@ def main():
         parser.error(str(error))
     prompts = {case["id"]: case["prompt"] for case in pilot_cases()}
     if args.pilot:
-        if args.corpus_id:
-            parser.error("custom corpora are supported on individual runs")
         if args.model:
             parser.error("--model requires --live-prompt")
         from .pilot import run_pilot
@@ -54,9 +52,10 @@ def main():
                 attempt,
                 lambda role: CrewFixture(role, case["id"]),
                 mode="scripted",
+                evidence_index=index,
             )
 
-        result = asyncio.run(run_pilot(args.workspace, "crewai", ("multi",), run))
+        result = asyncio.run(run_pilot(args.workspace, "crewai", ("multi",), run, index))
         print(json.dumps(result, indent=2))
         return int(result["status"] != "passed")
     if args.live_prompt:

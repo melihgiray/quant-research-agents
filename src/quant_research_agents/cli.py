@@ -155,7 +155,8 @@ def main() -> int:
     retrieval_compare.add_argument("--right-k", type=int, default=3)
     retrieval_compare.add_argument("--left-min-score", type=float, default=0)
     retrieval_compare.add_argument("--right-min-score", type=float, default=0)
-    commands.add_parser("pilot", help="Run the four-case/architecture integration attempts offline")
+    pilot = commands.add_parser("pilot", help="Run the four ADK integration attempts offline")
+    pilot.add_argument("--corpus-id", help="Use a registered methodology corpus")
     pairs = commands.add_parser(
         "compare-pilots", help="Compare matching offline multi-agent cases across frameworks"
     )
@@ -189,7 +190,7 @@ def main() -> int:
         if args.command == "pilot":
             from .pilot import adk_pilot
 
-            result = asyncio.run(adk_pilot(args.workspace))
+            result = asyncio.run(adk_pilot(args.workspace, index))
             print(json.dumps(result, indent=2))
             return int(result["status"] != "passed")
         elif args.command == "plan-evaluation":

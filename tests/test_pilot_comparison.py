@@ -42,3 +42,19 @@ def test_pairing_preserves_missing_attempts_and_rejects_wrong_origin():
     b["entries"][0]["run"]["model_origin"] = "provider"
     with pytest.raises(ValueError, match="origin"):
         compare_pilots(a, b)
+
+
+def test_versioned_pilots_require_same_corpus_in_runs_and_manifests():
+    a, b = pilot("adk"), pilot("crewai")
+    for report in (a, b):
+        report.update(schema_version=2, corpus_sha256="a" * 64)
+        report["entries"][0]["run"]["provenance"] = {"corpus_sha256": "a" * 64}
+    assert compare_pilots(a, b)["corpus_sha256"] == "a" * 64
+    b["corpus_sha256"] = "b" * 64
+    with pytest.raises(ValueError, match="run corpus"):
+        compare_pilots(a, b)
+    b["entries"][0]["run"]["provenance"]["corpus_sha256"] = "b" * 64
+    with pytest.raises(ValueError, match="matching corpus"):
+        compare_pilots(a, b)
+    with pytest.raises(ValueError, match="matching corpus"):
+        compare_pilots(a, pilot("crewai"))

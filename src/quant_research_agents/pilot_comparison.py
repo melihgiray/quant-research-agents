@@ -1,11 +1,17 @@
 """Compare recorded behavior on matched offline framework cases."""
 
+import re
+
 from .evidence import content_digest
 
 
 def _index(pilot, architecture):
-    if pilot["mode"] != "offline-integration" or pilot["schema_version"] != 1:
-        raise ValueError("expected a version 1 offline pilot")
+    if pilot["mode"] != "offline-integration" or pilot["schema_version"] not in (1, 2):
+        raise ValueError("expected a supported offline pilot")
+    if pilot["schema_version"] == 2 and not re.fullmatch(
+        r"[a-f0-9]{64}", str(pilot.get("corpus_sha256"))
+    ):
+        raise ValueError("pilot requires a valid corpus fingerprint")
     if pilot["cases_sha256"] != content_digest(pilot["cases"]):
         raise ValueError("pilot case fingerprint mismatch")
     cases = {case["id"]: case for case in pilot["cases"]}
@@ -26,6 +32,9 @@ def _index(pilot, architecture):
             or run["request"] != cases[key]["prompt"]
         ):
             raise ValueError("pilot run origin or case identity mismatch")
+        if run is not None and pilot["schema_version"] == 2:
+            if run.get("provenance", {}).get("corpus_sha256") != pilot["corpus_sha256"]:
+                raise ValueError("pilot run corpus fingerprint mismatch")
         entries[key] = entry
     return cases, entries
 
@@ -35,6 +44,10 @@ def compare_pilots(left, right, architecture="multi"):
     _, second = _index(right, architecture)
     if left["cases_sha256"] != right["cases_sha256"] or left["framework"] == right["framework"]:
         raise ValueError("select different frameworks using identical cases")
+    if left["schema_version"] != right["schema_version"] or left.get("corpus_sha256") != right.get(
+        "corpus_sha256"
+    ):
+        raise ValueError("select pilots with matching corpus fingerprints and schema versions")
     rows = []
     for key, case in cases.items():
         a, b = first.get(key), second.get(key)
@@ -59,6 +72,7 @@ def compare_pilots(left, right, architecture="multi"):
         "frameworks": [left["framework"], right["framework"]],
         "architecture": architecture,
         "cases_sha256": left["cases_sha256"],
+        "corpus_sha256": left.get("corpus_sha256"),
         "cases": rows,
         "all_matched": all(r["status"] == "matched" for r in rows),
         "scope": "Recorded fixture outcomes and deterministic experiment identity.",
