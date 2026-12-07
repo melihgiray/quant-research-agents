@@ -39,3 +39,23 @@ def test_invalid_or_modified_snapshot_is_rejected(tmp_path):
     (registry.root / f"{identifier}.json").write_text(json.dumps([note("b")]))
     with pytest.raises(ValueError, match="fingerprint"):
         registry.register(source)
+
+
+def test_diff_reports_document_ids_and_edited_fields(tmp_path):
+    source = tmp_path / "source.json"
+    registry = CorpusRegistry(tmp_path)
+
+    def save(docs):
+        source.write_text(json.dumps(docs))
+        return registry.register(source).corpus_sha256
+
+    left = save([note("a"), note("b"), note("c")])
+    right = save([{**note("c", "Revised"), "title": "New title"}, note("a"), note("d")])
+    assert registry.compare(left, right) == {
+        "left": left,
+        "right": right,
+        "added": ["d"],
+        "removed": ["b"],
+        "changed_fields": {"c": ["title", "text"]},
+        "unchanged_count": 1,
+    }

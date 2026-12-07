@@ -32,5 +32,26 @@ class CorpusRegistry:
             raise ValueError("registered corpus contents differ from their fingerprint")
         return index
 
+    def compare(self, left_id: str, right_id: str) -> dict:
+        left = {doc["id"]: doc for doc in self.load(left_id).documents}
+        right = {doc["id"]: doc for doc in self.load(right_id).documents}
+        changed = {}
+        for identifier in sorted(left.keys() & right.keys()):
+            fields = [
+                key
+                for key in ("title", "source_url", "text")
+                if left[identifier][key] != right[identifier][key]
+            ]
+            if fields:
+                changed[identifier] = fields
+        return {
+            "left": left_id,
+            "right": right_id,
+            "added": sorted(right.keys() - left.keys()),
+            "removed": sorted(left.keys() - right.keys()),
+            "changed_fields": changed,
+            "unchanged_count": len(left.keys() & right.keys()) - len(changed),
+        }
+
     def list(self) -> list[dict]:
         return [self.load(path.stem).describe() for path in sorted(self.root.glob("*.json"))]

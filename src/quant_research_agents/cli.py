@@ -129,6 +129,11 @@ def main() -> int:
     importer = commands.add_parser("import-corpus", help="Snapshot a local evidence corpus")
     importer.add_argument("corpus", type=Path)
     commands.add_parser("corpora", help="List and verify saved evidence corpora")
+    diff = commands.add_parser(
+        "diff-corpora", help="Show which evidence documents and fields changed"
+    )
+    diff.add_argument("left_id")
+    diff.add_argument("right_id")
     search = commands.add_parser(
         "search", help="Inspect ranked evidence with optional ID and score filters"
     )
@@ -213,6 +218,8 @@ def main() -> int:
             result = index.describe()
         elif args.command == "import-corpus":
             result = registry.register(args.corpus).describe()
+        elif args.command == "diff-corpora":
+            result = registry.compare(args.left_id, args.right_id)
         elif args.command == "corpora":
             result = registry.list()
         elif args.command == "sweep":
