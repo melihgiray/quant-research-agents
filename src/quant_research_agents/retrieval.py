@@ -35,9 +35,14 @@ class EvidenceIndex:
 
     @classmethod
     def from_file(cls, path: Path):
-        if path.stat().st_size > 10_000_000:
+        with path.open("rb") as stream:
+            return cls.from_bytes(stream.read(10_000_001))
+
+    @classmethod
+    def from_bytes(cls, data: bytes):
+        if len(data) > 10_000_000:
             raise ValueError("evidence corpus exceeds the 10 MB limit")
-        raw = json.loads(path.read_text(encoding="utf-8"))
+        raw = json.loads(data.decode("utf-8"))
         if not isinstance(raw, list) or not 1 <= len(raw) <= 1000:
             raise ValueError("evidence corpus requires 1 to 1000 documents")
         return cls(raw)
