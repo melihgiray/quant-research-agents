@@ -9,6 +9,7 @@ from dotenv import load_dotenv
 from .archives import export_archive, import_archive
 from .catalog import AGENT_CASES, RETRIEVAL_CASES
 from .comparison import compare_experiments
+from .corpus_registry import CorpusRegistry
 from .dataset_registry import DatasetRegistry
 from .datasets import inspect_dataset
 from .diagnostics import diagnose
@@ -74,7 +75,6 @@ def main() -> int:
         "evaluate-retrieval", help="Score retrieval without model calls"
     )
     retrieval.add_argument("--cases", type=Path, default=RETRIEVAL_CASES)
-    retrieval.add_argument("--corpus", type=Path)
     retrieval.add_argument("--min-score", type=float, default=0)
     retrieval.add_argument("--k", type=int, default=3)
     retrieval.add_argument("--output", type=Path)
@@ -126,11 +126,13 @@ def main() -> int:
         "inspect-corpus", help="Validate a local evidence corpus and report its fingerprint"
     )
     corpus.add_argument("corpus", type=Path)
+    importer = commands.add_parser("import-corpus", help="Snapshot a local evidence corpus")
+    importer.add_argument("corpus", type=Path)
+    commands.add_parser("corpora", help="List and verify saved evidence corpora")
     search = commands.add_parser(
         "search", help="Inspect ranked evidence with optional ID and score filters"
     )
     search.add_argument("query")
-    search.add_argument("--corpus", type=Path)
     search.add_argument("--document-id", action="append")
     search.add_argument("--min-score", type=float, default=0)
     search.add_argument("--limit", type=int, default=3)
@@ -138,7 +140,10 @@ def main() -> int:
         "compare-retrieval", help="Compare retrieval settings on the same labeled queries"
     )
     retrieval_compare.add_argument("--cases", type=Path, default=RETRIEVAL_CASES)
-    retrieval_compare.add_argument("--corpus", type=Path)
+    for reader in (search, retrieval, retrieval_compare):
+        source = reader.add_mutually_exclusive_group()
+        source.add_argument("--corpus", type=Path)
+        source.add_argument("--corpus-id", help="Fingerprint returned by import-corpus")
     retrieval_compare.add_argument("--left-k", type=int, default=3)
     retrieval_compare.add_argument("--right-k", type=int, default=3)
     retrieval_compare.add_argument("--left-min-score", type=float, default=0)
@@ -160,6 +165,12 @@ def main() -> int:
             if args.command in {"demo", "run", "evaluate", "plan-evaluation"}
             else None
         )
+        registry = CorpusRegistry(args.workspace)
+        index = None
+        if getattr(args, "corpus_id", None):
+            index = registry.load(args.corpus_id)
+        elif getattr(args, "corpus", None) and args.command != "import-corpus":
+            index = EvidenceIndex.from_file(args.corpus)
         if args.command == "compare-pilots":
             from .pilot_comparison import compare_pilots
 
@@ -181,14 +192,14 @@ def main() -> int:
         elif args.command == "compare-retrieval":
             result = compare_retrieval(
                 json.loads(args.cases.read_text()),
-                EvidenceIndex.from_file(args.corpus) if args.corpus else None,
+                index,
                 left_k=args.left_k,
                 right_k=args.right_k,
                 left_min_score=args.left_min_score,
                 right_min_score=args.right_min_score,
             )
         elif args.command == "search":
-            index = EvidenceIndex.from_file(args.corpus) if args.corpus else EvidenceIndex()
+            index = index or EvidenceIndex()
             hits = index.search(
                 args.query, args.limit, document_ids=args.document_id, min_score=args.min_score
             )
@@ -199,7 +210,11 @@ def main() -> int:
                 "documents": hits,
             }
         elif args.command == "inspect-corpus":
-            result = EvidenceIndex.from_file(args.corpus).describe()
+            result = index.describe()
+        elif args.command == "import-corpus":
+            result = registry.register(args.corpus).describe()
+        elif args.command == "corpora":
+            result = registry.list()
         elif args.command == "sweep":
             if args.configs.stat().st_size > 100_000:
                 raise ValueError("configuration file exceeds the 100 KB limit")
@@ -257,7 +272,7 @@ def main() -> int:
         elif args.command == "evaluate-retrieval":
             result = evaluate_retrieval(
                 json.loads(args.cases.read_text()),
-                index=EvidenceIndex.from_file(args.corpus) if args.corpus else None,
+                index=index,
                 k=args.k,
                 min_score=args.min_score,
             )
