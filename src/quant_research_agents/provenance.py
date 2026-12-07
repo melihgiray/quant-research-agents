@@ -22,7 +22,7 @@ def source_digest(root: Path) -> str:
     return content_digest(entries)
 
 
-def capture_provenance() -> dict:
+def capture_provenance(evidence_index: EvidenceIndex | None = None) -> dict:
     package = Path(__file__).resolve().parent
     checkout = package.parent.parent
     git = {"commit": None, "dirty": None}
@@ -63,6 +63,6 @@ def capture_provenance() -> dict:
         "packages": dependencies,
         "git": git,
         "source_sha256": source_digest(package),
-        "corpus_sha256": EvidenceIndex().corpus_sha256,
+        "corpus_sha256": (evidence_index or EvidenceIndex()).corpus_sha256,
         "scope": "Package Python/JSON files and dependency versions; no credentials or environment dump.",
     }

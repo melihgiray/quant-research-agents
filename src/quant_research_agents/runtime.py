@@ -15,6 +15,7 @@ from .agents import build_agent
 from .demo_model import ScriptedDemoModel
 from .models import RunLimits
 from .provenance import capture_provenance
+from .retrieval import EvidenceIndex
 
 DEFAULT_REQUEST = (
     "Compare baseline momentum with volatility-scaled momentum using the bundled synthetic "
@@ -30,8 +31,10 @@ async def run_research(
     model_factory=None,
     database_url: str | None = None,
     limits: RunLimits | None = None,
+    evidence_index: EvidenceIndex | None = None,
 ) -> dict:
     """Execute one session. Omit database_url for SQLite in the given workspace."""
+    evidence_index = evidence_index or EvidenceIndex()
     limits = RunLimits.model_validate(limits or {})
     if mode not in {"live", "scripted"}:
         raise ValueError("mode must be live or scripted")
@@ -68,7 +71,7 @@ async def run_research(
         "schema_version": 1,
         "runtime_settings": limits.model_dump(),
         "created_at": datetime.now(timezone.utc).isoformat(),
-        "provenance": capture_provenance(),
+        "provenance": capture_provenance(evidence_index),
         "run_id": run_id,
         "mode": origin if origin == "injected" else mode,
         "framework": "adk",
@@ -100,6 +103,7 @@ async def run_research(
             database_url=database_url,
             model_factory=factory,
             review_repair=limits.review_repair,
+            evidence_index=evidence_index,
         )
         runner = Runner(app_name="quant_research_agents", node=agent, session_service=sessions)
         await sessions.create_session(

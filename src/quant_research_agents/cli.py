@@ -38,6 +38,8 @@ def main() -> int:
     live = commands.add_parser("run", help="Run Gemini; requires local credentials")
     live.add_argument("prompt", nargs="?", default=DEFAULT_REQUEST)
     live.add_argument("--architecture", choices=["multi", "single"], default="multi")
+    for workflow in (demo, live):
+        workflow.add_argument("--corpus-id", help="Use a registered methodology corpus")
     history = commands.add_parser("history", help="Page through experiment records from SQL")
     history.add_argument("--limit", type=int, help="Page size, from 1 to 20")
     history.add_argument("--before", help="Continue after the previous next_cursor")
@@ -325,6 +327,7 @@ def main() -> int:
                     args.architecture,
                     "scripted" if args.command == "demo" else "live",
                     database_url=os.getenv("DATABASE_URL"),
+                    evidence_index=index,
                     limits=limits,
                 )
             )

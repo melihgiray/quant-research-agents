@@ -14,10 +14,16 @@ def structured(value):
 
 
 class ResearchOperations:
-    def __init__(self, workspace: Path, database_url: str | None = None):
+    def __init__(
+        self,
+        workspace: Path,
+        database_url: str | None = None,
+        *,
+        evidence_index: EvidenceIndex | None = None,
+    ):
         self.workspace = Path(workspace)
         self.database_url = database_url
-        self.index = EvidenceIndex()
+        self.index = evidence_index or EvidenceIndex()
 
     @property
     def store(self) -> ExperimentStore:

@@ -13,6 +13,7 @@ from .models import Plan, Review
 from .operations import structured
 from .policy import POLICY, REVIEW_RULES
 from .reporting import ReviewValidationError, write_report
+from .retrieval import EvidenceIndex
 from .review_gate import checked_review
 from .tools import ResearchTools
 
@@ -86,6 +87,7 @@ class FinalizeReport(BaseAgent):
                 state.get("evidence", []),
                 state.get("mode", "live"),
                 macro_context=state.get("macro_context"),
+                evidence_index=self.service.index,
             )
             outcome = {"status": "completed", "experiment_id": experiment_id, **paths}
         outcome["review_repair_attempts"] = state.get("review_repair_attempts", 0)
@@ -103,10 +105,11 @@ def build_agent(
     database_url: str | None = None,
     model_factory=None,
     review_repair: bool = True,
+    evidence_index: EvidenceIndex | None = None,
 ) -> BaseNode:
     if architecture not in {"multi", "single"}:
         raise ValueError("architecture must be multi or single")
-    service = ResearchTools(workspace, database_url)
+    service = ResearchTools(workspace, database_url, evidence_index=evidence_index)
 
     def llm(role, instruction, tools=None, schema=None, output_key=None):
         return LlmAgent(
