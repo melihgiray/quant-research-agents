@@ -14,6 +14,7 @@ from .operations import ResearchOperations
 from .policy import POLICY, REVIEW_RULES
 from .provenance import capture_provenance
 from .reporting import ReviewValidationError, write_report
+from .retrieval import EvidenceIndex
 from .review_gate import checked_review
 
 
@@ -102,7 +103,14 @@ def review_result(session, llm, feedback=None):
 
 
 def run_crew(
-    request, workspace, model_factory=None, *, mode="injected", model_name=None, max_llm_calls=16
+    request,
+    workspace,
+    model_factory=None,
+    *,
+    mode="injected",
+    model_name=None,
+    max_llm_calls=16,
+    evidence_index: EvidenceIndex | None = None,
 ):
     budget = None
     if model_factory is None:
@@ -114,6 +122,7 @@ def run_crew(
         model_factory = gemini_factory(model_name, budget)
     elif mode not in {"scripted", "injected"}:
         raise ValueError("a supplied CrewAI model factory requires scripted or injected mode")
+    service = ResearchOperations(workspace, evidence_index=evidence_index)
     run_id = uuid.uuid4().hex
     directory = workspace / "runs" / run_id
     directory.mkdir(parents=True)
@@ -128,7 +137,7 @@ def run_crew(
         "mode": mode,
         "request": request,
         "status": "running",
-        "provenance": capture_provenance(),
+        "provenance": capture_provenance(service.index),
         "created_at": datetime.now(timezone.utc).isoformat(),
     }
     destination = directory / "run.json"
@@ -143,7 +152,7 @@ def run_crew(
                 trace.flush()
                 result["tool_calls"].extend(call["name"] for call in event["calls"])
 
-            result.update(_run_stages(request, workspace, directory, model_factory, result, emit))
+            result.update(_run_stages(request, service, directory, model_factory, result, emit))
         return result
     except (Exception, KeyboardInterrupt) as error:
         result.update(
@@ -158,10 +167,10 @@ def run_crew(
         write_json(destination, result)
 
 
-def _run_stages(request, workspace, directory, model_factory, result, emit):
+def _run_stages(request, service, directory, model_factory, result, emit):
     plan = plan_request(request, model_factory("coordinator"))
     result["plan"] = plan.model_dump()
-    session = CrewSession(ResearchOperations(workspace), plan, emit)
+    session = CrewSession(service, plan, emit)
     if plan.decision == "refuse":
         return {**result, "status": "refused", "reason": plan.reason}
     execute_plan(session, model_factory)
@@ -171,6 +180,11 @@ def _run_stages(request, workspace, directory, model_factory, result, emit):
         result["review_repair_attempts"] = 1
         review, experiment = review_result(session, model_factory("review_repair"), str(error))
     paths = write_report(
-        directory / "report", review, experiment, session.state["evidence"], result["mode"]
+        directory / "report",
+        review,
+        experiment,
+        session.state["evidence"],
+        result["mode"],
+        evidence_index=service.index,
     )
     return {**result, **paths, "status": "completed", "experiment_id": experiment["experiment_id"]}

@@ -17,6 +17,7 @@ def main():
     selection.add_argument(
         "--live-prompt", help="Run this request using the configured Gemini account"
     )
+    parser.add_argument("--corpus-id", help="Use a registered methodology corpus")
     parser.add_argument("--model", help="Gemini model ID for a live request")
     selection.add_argument(
         "--case", choices=["higher-cost", "real-data-required"], default="higher-cost"
@@ -30,11 +31,18 @@ def main():
     os.environ.setdefault("CREWAI_TRACING_ENABLED", "false")
     os.environ.setdefault("OTEL_SDK_DISABLED", "true")
     from .catalog import pilot_cases
+    from .corpus_registry import CorpusRegistry
     from .crew_backend import run_crew
     from .crew_fixture import CrewFixture
 
+    try:
+        index = CorpusRegistry(args.workspace).load(args.corpus_id) if args.corpus_id else None
+    except ValueError as error:
+        parser.error(str(error))
     prompts = {case["id"]: case["prompt"] for case in pilot_cases()}
     if args.pilot:
+        if args.corpus_id:
+            parser.error("custom corpora are supported on individual runs")
         if args.model:
             parser.error("--model requires --live-prompt")
         from .pilot import run_pilot
@@ -63,6 +71,7 @@ def main():
             mode="live",
             model_name=args.model,
             max_llm_calls=args.max_llm_calls,
+            evidence_index=index,
         )
     else:
         if args.model:
@@ -71,6 +80,7 @@ def main():
             prompts[args.case],
             args.workspace,
             lambda role: CrewFixture(role, args.case),
+            evidence_index=index,
             mode="scripted",
         )
     print(json.dumps(result, indent=2))

@@ -88,3 +88,31 @@ def test_exhausted_crew_correction_preserves_failure_without_report(tmp_path):
         run_crew("higher costs", tmp_path, lambda role: Wrong(role, "higher-cost"))
     assert not list(tmp_path.rglob("report.json"))
     assert json.loads(next(tmp_path.rglob("run.json")).read_text())["review_repair_attempts"] == 1
+
+
+def test_crew_retrieves_custom_evidence_and_verifies_report(tmp_path):
+    import json
+
+    from quant_research_agents.retrieval import EvidenceIndex
+
+    index = EvidenceIndex(
+        [
+            {
+                "id": "fee-note",
+                "title": "Trading fees",
+                "source_url": "local://docs/fee",
+                "text": "Momentum trades incur costs.",
+            }
+        ]
+    )
+    result = run_crew(
+        "Compare at 20 bps",
+        tmp_path,
+        lambda role: CrewFixture(role, "higher-cost"),
+        mode="scripted",
+        evidence_index=index,
+    )
+    assert result["provenance"]["corpus_sha256"] == index.corpus_sha256
+    path = Path(result["json"])
+    assert json.loads(path.read_text())["review"]["citations"] == ["fee-note"]
+    assert verify_report(path, index)["status"] == "verified"
