@@ -38,8 +38,6 @@ def main() -> int:
     live = commands.add_parser("run", help="Run Gemini; requires local credentials")
     live.add_argument("prompt", nargs="?", default=DEFAULT_REQUEST)
     live.add_argument("--architecture", choices=["multi", "single"], default="multi")
-    for workflow in (demo, live):
-        workflow.add_argument("--corpus-id", help="Use a registered methodology corpus")
     history = commands.add_parser("history", help="Page through experiment records from SQL")
     history.add_argument("--limit", type=int, help="Page size, from 1 to 20")
     history.add_argument("--before", help="Continue after the previous next_cursor")
@@ -66,6 +64,7 @@ def main() -> int:
         selection.add_argument("--case-id", action="append")
         selection.add_argument("--architecture", choices=["single", "multi"], action="append")
     for options_parser in (demo, live, evaluation, preview):
+        options_parser.add_argument("--corpus-id", help="Use a registered methodology corpus")
         options_parser.add_argument("--max-llm-calls", type=int, default=16)
         options_parser.add_argument("--timeout-seconds", type=float, default=180)
         options_parser.add_argument(
@@ -195,7 +194,7 @@ def main() -> int:
             return int(result["status"] != "passed")
         elif args.command == "plan-evaluation":
             result = plan_evaluation(
-                args.cases, args.trials, args.seed, limits, args.case_id, args.architecture
+                args.cases, args.trials, args.seed, limits, args.case_id, args.architecture, index
             )
         elif args.command == "compare-retrieval":
             result = compare_retrieval(
@@ -315,6 +314,7 @@ def main() -> int:
                             limits=limits,
                             case_ids=args.case_id,
                             architectures=args.architecture,
+                            evidence_index=index,
                         )
                     )
                 )

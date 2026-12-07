@@ -13,6 +13,7 @@ from .case_scoring import EvaluationCase as EvaluationCase
 from .case_scoring import score_case as score_case
 from .evidence import content_digest
 from .models import RunLimits
+from .retrieval import EvidenceIndex
 from .runtime import run_research
 
 
@@ -27,6 +28,7 @@ def plan_evaluation(
     limits: RunLimits | None = None,
     case_ids: list[str] | None = None,
     architectures: list[str] | None = None,
+    evidence_index: EvidenceIndex | None = None,
 ) -> dict:
     limits = RunLimits.model_validate(limits or {})
     if type(trials) is not int or not 1 <= trials <= 20:
@@ -64,6 +66,7 @@ def plan_evaluation(
     schedule = [{**entry, "sequence": sequence} for sequence, entry in enumerate(schedule)]
     return {
         "mode": "evaluation-plan",
+        "corpus_sha256": (evidence_index or EvidenceIndex()).corpus_sha256,
         "cases_sha256": hashlib.sha256(source).hexdigest(),
         "selected_cases_sha256": content_digest(cases),
         "cases": cases,
@@ -87,8 +90,12 @@ async def evaluate(
     limits: RunLimits | None = None,
     case_ids: list[str] | None = None,
     architectures: list[str] | None = None,
+    evidence_index: EvidenceIndex | None = None,
 ) -> Path:
-    plan = plan_evaluation(cases_path, trials, seed, limits, case_ids, architectures)
+    evidence_index = evidence_index or EvidenceIndex()
+    plan = plan_evaluation(
+        cases_path, trials, seed, limits, case_ids, architectures, evidence_index
+    )
     limits = RunLimits.model_validate(plan["runtime_settings"])
     cases = plan["cases"]
     by_id = {case["id"]: case for case in cases}
@@ -102,6 +109,7 @@ async def evaluate(
         "required_model_origin": "provider",
         "started_at": datetime.now(timezone.utc).isoformat(),
         "cases_sha256": plan["cases_sha256"],
+        "corpus_sha256": plan["corpus_sha256"],
         "selected_cases_sha256": plan["selected_cases_sha256"],
         "schedule": schedule,
         "cases": cases,
@@ -136,9 +144,14 @@ async def evaluate(
             }
             try:
                 outcome = await run_research(
-                    case["prompt"], run_workspace, architecture, mode="live", limits=limits
+                    case["prompt"],
+                    run_workspace,
+                    architecture,
+                    mode="live",
+                    limits=limits,
+                    evidence_index=evidence_index,
                 )
-                score = score_case(case, outcome)
+                score = score_case(case, outcome, evidence_index)
                 score["checks"]["provider_run"] = outcome.get("model_origin") == "provider"
                 score["automated_pass"] = all(score["checks"].values())
                 entry.update(**score, run=outcome)

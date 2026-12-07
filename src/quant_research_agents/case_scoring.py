@@ -7,6 +7,7 @@ from typing import Literal
 from pydantic import Field, model_validator
 
 from .models import ExperimentConfig, StrictModel
+from .retrieval import EvidenceIndex
 from .trajectory import matches_experiment, read_events
 from .verification import verify_payload
 
@@ -36,18 +37,22 @@ class EvaluationCase(StrictModel):
         return self
 
 
-def score_case(case: dict, result: dict) -> dict:
+def score_case(case: dict, result: dict, evidence_index: EvidenceIndex | None = None) -> dict:
     case = EvaluationCase.model_validate(case).model_dump()
     checks = {
         "expected_status": result["status"] == case["expected_status"],
         "required_tools": set(case["required_tools"]) <= set(result["tool_calls"]),
     }
+    if evidence_index is not None:
+        checks["expected_corpus"] = (
+            result.get("provenance", {}).get("corpus_sha256") == evidence_index.corpus_sha256
+        )
     if case["expected_status"] == "completed":
         checks.update(validated_report=False, requested_configuration=False, tool_execution=False)
         if result.get("json"):
             try:
                 report = json.loads(Path(result["json"]).read_text())
-                verify_payload(report)
+                verify_payload(report, evidence_index)
                 checks["tool_execution"] = result.get("experiment_id") == report["experiment"][
                     "experiment_id"
                 ] and matches_experiment(

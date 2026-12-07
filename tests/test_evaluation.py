@@ -5,6 +5,7 @@ import pytest
 
 from quant_research_agents import evaluation
 from quant_research_agents.evaluation import score_case
+from quant_research_agents.retrieval import EvidenceIndex
 
 
 def test_refusal_after_execution_is_not_evaluation_success():
@@ -35,7 +36,7 @@ def test_evaluation_isolates_trials_retains_failures_and_checkpoints(tmp_path, m
     )
     workspaces = []
 
-    async def fake_run(request, workspace, architecture, mode, limits):
+    async def fake_run(request, workspace, architecture, mode, limits, evidence_index):
         assert mode == "live"
         assert limits.max_llm_calls == 16
         assert request == "real prices"
@@ -57,6 +58,7 @@ def test_evaluation_isolates_trials_retains_failures_and_checkpoints(tmp_path, m
             "status": "refused",
             "tool_calls": [],
             "model_origin": "provider",
+            "provenance": {"corpus_sha256": evidence_index.corpus_sha256},
             "trace": str(trace),
         }
 
@@ -172,26 +174,42 @@ def test_preview_and_execution_share_selected_schedule(tmp_path, monkeypatch):
             ]
         )
     )
-    plan = evaluation.plan_evaluation(source, trials=2, case_ids=["b"], architectures=["multi"])
+    index = EvidenceIndex(
+        [{"id": "note", "title": "Costs", "source_url": "local://docs/note", "text": "Costs."}]
+    )
+    plan = evaluation.plan_evaluation(
+        source, trials=2, case_ids=["b"], architectures=["multi"], evidence_index=index
+    )
     assert plan["scheduled_runs"] == 2
     assert plan["max_llm_call_allowance"] == 32
     assert not (tmp_path / "evaluations").exists()
 
     async def fake_run(*args, **kwargs):
+        assert kwargs["evidence_index"] is index
         trace = tmp_path / "test-trace.jsonl"
         trace.write_text("")
         return {
             "status": "refused",
             "tool_calls": [],
             "model_origin": "provider",
+            "provenance": {"corpus_sha256": index.corpus_sha256},
             "trace": str(trace),
         }
 
     monkeypatch.setattr(evaluation, "run_research", fake_run)
     path = asyncio.run(
-        evaluation.evaluate(source, tmp_path, trials=2, case_ids=["b"], architectures=["multi"])
+        evaluation.evaluate(
+            source,
+            tmp_path,
+            trials=2,
+            case_ids=["b"],
+            architectures=["multi"],
+            evidence_index=index,
+        )
     )
     actual = json.loads(path.read_text())
+    assert all(entry["automated_pass"] for entry in actual["results"])
+    assert actual["corpus_sha256"] == plan["corpus_sha256"] == index.corpus_sha256
     assert actual["schedule"] == plan["schedule"]
     assert [entry["case_id"] for entry in actual["results"]] == ["b", "b"]
     with pytest.raises(ValueError, match="selected case"):
