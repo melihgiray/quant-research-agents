@@ -22,6 +22,32 @@ The command prints a path to `comparison.json`. Beside it, each framework has a 
 
 A missing attempt, failed score or different experiment ID appears in the comparison. Run `quant-agents pilot` to exercise ADK alone. For CrewAI alone, use `PYTHONPATH=src .crew-venv/bin/python -m quant_research_agents.crew_cli --pilot`.
 
+## Use a versioned set of research notes
+
+From the repository root, run the same six attempts with the two methodology notes in the example file.
+
+```sh
+python scripts/compare_frameworks.py --crew-python .crew-venv/bin/python \
+  --corpus examples/pilot-methodology.json
+```
+
+The script snapshots the input once and gives each framework a local copy. Open the printed `comparison.json` to see the corpus fingerprint and both case outcomes. For the included notes, the higher-cost case reproduced experiment `f84e695a99b73226c5f3` in both multi-agent workflows. The corpus fingerprint identifies the research notes. The experiment ID identifies the synthetic calculation, so changing the notes alone leaves that ID unchanged.
+
+To inspect the retrieved text and replay an individual ADK report, run these commands in the activated ADK environment.
+
+```sh
+corpus_id=$(quant-agents import-corpus examples/pilot-methodology.json | \
+  python -c 'import json, sys; print(json.load(sys.stdin)["corpus_sha256"])')
+quant-agents search 'trading costs' --corpus-id "$corpus_id"
+report=$(quant-agents demo --corpus-id "$corpus_id" | \
+  python -c 'import json, sys; print(json.load(sys.stdin)["json"])')
+quant-agents verify "$report" --corpus-id "$corpus_id"
+```
+
+The search returns the `turnover-costs` note. Verification checks the selected fingerprint, each cited document, and the recomputed experiment. A change to any note, including an uncited one, creates a new corpus fingerprint on import. Run `quant-agents corpora` to list saved versions and `quant-agents diff-corpora OLD_ID NEW_ID` to see added or removed documents and edited fields.
+
+To supply your own notes, follow the example JSON array with a unique `id`, `title`, `source_url`, and `text` for each document. Imports accept up to 1,000 documents in a file of up to 10 MB. URLs identify sources locally. The importer reads the supplied text without contacting those URLs. A live model run sends retrieved text to the configured model provider.
+
 ## Follow a CrewAI handoff
 
 1. The coordinator returns a validated `Plan`. A refusal ends the run before any research or SQL tool is available.

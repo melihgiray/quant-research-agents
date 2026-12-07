@@ -36,8 +36,9 @@ Experiments are stored in `workspace/experiments.sqlite3` by default. Repeating
 the same configuration does not duplicate its experiment record.
 
 Run `quant-agents verify path/to/report.json` to check a saved report offline.
-It verifies structured claims, evidence content against the installed corpus, and
-replays the synthetic experiment. It cannot authenticate the author, prove that
+It checks structured claims and cited evidence against the bundled methodology notes,
+then replays the synthetic experiment. For a registered corpus, supply its fingerprint
+with `--corpus-id`. It cannot authenticate the author, prove that
 retrieval occurred, validate external context, or verify the interpretation's prose.
 
 ```sh
@@ -55,6 +56,10 @@ an explicit `incomparable` result instead of a misleading metric difference.
 
 `demo` follows one fixed script. It does not answer arbitrary questions and its
 results are not an evaluation of LLM quality. [Sample report](docs/example-report.md).
+
+## Use your own methodology notes
+
+Both frameworks can retrieve from a versioned set of local JSON documents. Each completed report records the fingerprint of the full set and the content of its cited notes. To try this with two notes about execution timing and trading costs, follow the [custom corpus walkthrough](docs/FRAMEWORK_PILOT.md#use-a-versioned-set-of-research-notes).
 
 ## Research with a local dataset
 
