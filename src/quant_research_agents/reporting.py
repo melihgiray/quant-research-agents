@@ -7,6 +7,7 @@ from pathlib import Path
 
 from .integrity import validate_result
 from .models import Review
+from .retrieval import EvidenceIndex
 
 
 class ReviewValidationError(ValueError):
@@ -39,9 +40,12 @@ def write_report(
     evidence: list[dict],
     mode: str,
     macro_context: dict | None = None,
+    *,
+    evidence_index: EvidenceIndex | None = None,
 ) -> dict:
     validate_review(review, result, evidence)
     directory.mkdir(parents=True, exist_ok=False)
+    corpus_sha256 = (evidence_index or EvidenceIndex()).corpus_sha256
     manifest = result["manifest"]
     label = "SYNTHETIC DATA — engineering demonstration, not investment evidence"
     lines = [
@@ -50,6 +54,8 @@ def write_report(
         f"**{label}**",
         "",
         f"Execution mode: {mode}",
+        "",
+        f"Evidence corpus: `{corpus_sha256}`",
         "",
         f"Experiment: `{result['experiment_id']}`",
         "",
@@ -107,6 +113,7 @@ def write_report(
     (directory / "report.md").write_text(markdown)
     payload = {
         "mode": mode,
+        "corpus_sha256": corpus_sha256,
         "review": review.model_dump(),
         "experiment": result,
         "evidence": selected,

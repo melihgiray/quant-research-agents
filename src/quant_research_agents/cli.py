@@ -82,6 +82,7 @@ def main() -> int:
         "verify", help="Verify a report and replay its synthetic experiment offline"
     )
     verify.add_argument("report", type=Path)
+    verify.add_argument("--corpus-id", help="Verify against a saved evidence corpus")
     compare = commands.add_parser(
         "compare", help="Compare saved experiments with matching datasets and windows"
     )
@@ -275,7 +276,7 @@ def main() -> int:
                 args.right_id,
             )
         elif args.command == "verify":
-            result = verify_report(args.report)
+            result = verify_report(args.report, index)
         elif args.command == "evaluate-retrieval":
             result = evaluate_retrieval(
                 json.loads(args.cases.read_text()),

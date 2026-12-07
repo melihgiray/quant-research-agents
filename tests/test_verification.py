@@ -5,6 +5,7 @@ import pandas as pd
 import pytest
 
 from quant_research_agents.experiment import compute_metrics
+from quant_research_agents.retrieval import EvidenceIndex
 from quant_research_agents.runtime import DEFAULT_REQUEST, run_research
 from quant_research_agents.verification import verify_payload, verify_report
 
@@ -43,3 +44,24 @@ def test_coherently_fabricated_returns_metrics_and_claims_fail_replay(report):
         claim["value"] = experiment["metrics"][claim["variant"]][claim["metric"]]
     with pytest.raises(ValueError, match="fresh synthetic replay"):
         verify_payload(report)
+
+
+def test_verification_binds_uncited_notes_and_preserves_legacy_reports(report):
+    default = EvidenceIndex()
+    extra = {
+        "id": "uncited",
+        "title": "Extra note",
+        "source_url": "local://docs/extra",
+        "text": "Extra",
+    }
+    docs = [{k: v for k, v in d.items() if k != "content_sha256"} for d in default.documents]
+    extended = EvidenceIndex([*docs, extra])
+    assert report["corpus_sha256"] == default.corpus_sha256
+    with pytest.raises(ValueError, match="corpus fingerprint"):
+        verify_payload(report, extended)
+    report["corpus_sha256"] = extended.corpus_sha256
+    assert verify_payload(report, extended)["corpus_sha256"] == extended.corpus_sha256
+    del report["corpus_sha256"]
+    assert verify_payload(report)["status"] == "verified"
+    with pytest.raises(ValueError, match="corpus fingerprint"):
+        verify_payload(report, extended)

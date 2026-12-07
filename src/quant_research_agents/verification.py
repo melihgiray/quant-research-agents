@@ -6,6 +6,8 @@ from numbers import Real
 from pathlib import Path
 from typing import Literal
 
+from pydantic import Field
+
 from .evidence import EvidenceDocument, content_digest
 from .experiment import run_experiment
 from .models import ExperimentConfig, Review, StrictModel
@@ -20,6 +22,7 @@ class ReportPayload(StrictModel):
     evidence: list[dict]
     macro_context: dict | None = None
     validation: str
+    corpus_sha256: str | None = Field(default=None, pattern=r"^[a-f0-9]{64}$")
 
 
 def _same(actual, expected) -> bool:
@@ -45,9 +48,13 @@ def _same(actual, expected) -> bool:
     return type(actual) is type(expected) and actual == expected
 
 
-def verify_payload(payload: dict) -> dict:
+def verify_payload(payload: dict, index: EvidenceIndex | None = None) -> dict:
     report = ReportPayload.model_validate(payload)
-    known = {d["id"]: d for d in EvidenceIndex().documents}
+    index = index or EvidenceIndex()
+    expected = report.corpus_sha256 or EvidenceIndex().corpus_sha256
+    if expected != index.corpus_sha256:
+        raise ValueError("report corpus fingerprint differs from the selected corpus")
+    known = {d["id"]: d for d in index.documents}
     seen = set()
     for item in report.evidence:
         document = EvidenceDocument.model_validate(
@@ -70,6 +77,7 @@ def verify_payload(payload: dict) -> dict:
     return {
         "status": "verified",
         "mode": report.mode,
+        "corpus_sha256": index.corpus_sha256,
         "experiment_id": replay["experiment_id"],
         "checks": [
             "structured numerical claims",
@@ -80,11 +88,11 @@ def verify_payload(payload: dict) -> dict:
     }
 
 
-def verify_report(path: Path) -> dict:
+def verify_report(path: Path, index: EvidenceIndex | None = None) -> dict:
     if path.stat().st_size > 10_000_000:
         raise ValueError("report exceeds the 10 MB offline verification limit")
     try:
-        return verify_payload(json.loads(path.read_text()))
+        return verify_payload(json.loads(path.read_text()), index)
     except (KeyError, TypeError) as error:
         raise ValueError("report is missing required structured fields") from error
 
