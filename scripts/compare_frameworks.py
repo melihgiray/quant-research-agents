@@ -9,6 +9,7 @@ import uuid
 from pathlib import Path
 
 from quant_research_agents.artifacts import write_json
+from quant_research_agents.corpus_registry import CorpusRegistry
 from quant_research_agents.pilot_comparison import compare_pilots
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -23,6 +24,9 @@ def main():
         help="Python executable in the separate CrewAI environment",
     )
     parser.add_argument("--workspace", type=Path, default=Path("workspace/framework-comparisons"))
+    parser.add_argument(
+        "--corpus", type=Path, help="Run both pilots on this local JSON evidence corpus"
+    )
     args = parser.parse_args()
     # Preserve a venv interpreter's symlink. Resolving it could select system Python.
     crew_python = args.crew_python.absolute()
@@ -57,6 +61,16 @@ def main():
             "--pilot",
         ],
     }
+    if args.corpus is not None:
+        adk_registry = CorpusRegistry(root / "adk")
+        try:
+            corpus_id = adk_registry.register(args.corpus).corpus_sha256
+            # Import the snapshot so edits to the input cannot split the comparison.
+            CorpusRegistry(root / "crewai").register(adk_registry.root / f"{corpus_id}.json")
+        except (ValueError, OSError) as error:
+            parser.error(f"cannot import comparison corpus: {error}")
+        for command in commands.values():
+            command.extend(["--corpus-id", corpus_id])
     for framework, command in commands.items():
         log = root / (framework + ".log")
         with log.open("w", encoding="utf-8") as stream:

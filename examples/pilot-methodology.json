@@ -1,0 +1,14 @@
+[
+  {
+    "id": "turnover-costs",
+    "title": "How the synthetic experiment charges trading costs",
+    "source_url": "local://docs/turnover-costs",
+    "text": "In the project fixture, costs equal the sum of absolute changes in held portfolio weights times the one-way fee in basis points divided by 10,000. At 20 basis points, moving half of portfolio value incurs a cost of 0.001 of portfolio value. Subtract this amount from the gross return for that period."
+  },
+  {
+    "id": "execution-timing",
+    "title": "When a momentum signal can earn a return",
+    "source_url": "local://docs/execution-timing",
+    "text": "The momentum experiment shifts target weights by one observation before applying daily returns. Both variants stay flat during the common warmup. Compare baseline and volatility-scaled returns over the same dates."
+  }
+]
