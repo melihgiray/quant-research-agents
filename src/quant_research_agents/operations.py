@@ -20,10 +20,48 @@ class ResearchOperations:
         database_url: str | None = None,
         *,
         evidence_index: EvidenceIndex | None = None,
+        plan_guard: bool = True,
     ):
         self.workspace = Path(workspace)
         self.database_url = database_url
         self.index = evidence_index or EvidenceIndex()
+        self.plan_guard = plan_guard
+
+    def _needs_plan(self, state) -> dict | None:
+        """Fail closed when a guarded session tries to act before committing to a plan."""
+        if self.plan_guard and not state.get("plan"):
+            return {"status": "plan_required", "message": "record a plan before using other tools"}
+        return None
+
+    def record_plan(
+        self,
+        lookback: int,
+        skip: int,
+        rebalance: int,
+        cost_bps: float,
+        research_query: str,
+        reason: str,
+        state,
+    ) -> dict:
+        """Commit this session to one configuration. A saved plan cannot be changed."""
+        try:
+            plan = Plan(
+                decision="execute",
+                reason=reason,
+                research_query=research_query,
+                config=ExperimentConfig(
+                    lookback=lookback, skip=skip, rebalance=rebalance, cost_bps=cost_bps
+                ),
+            )
+            if state.get("plan"):
+                saved = Plan.model_validate(structured(state["plan"]))
+                if saved.config != plan.config:
+                    raise ValueError("the plan is already recorded and cannot be changed")
+                plan = saved
+        except ValueError as error:
+            return {"status": "invalid_plan", "message": str(error)}
+        state["plan"] = plan.model_dump()
+        return {"status": "ok", "plan": state["plan"]}
 
     @property
     def store(self) -> ExperimentStore:
@@ -35,6 +73,8 @@ class ResearchOperations:
         Args:
             query: A short search phrase about momentum, costs, execution, or volatility.
         """
+        if blocked := self._needs_plan(state):
+            return blocked
         try:
             hits = self.index.search(query)
         except ValueError as error:
@@ -50,6 +90,8 @@ class ResearchOperations:
         Args:
             limit: Number of recent records, between 1 and 20.
         """
+        if blocked := self._needs_plan(state):
+            return blocked
         try:
             records = self.store.recent(limit, dataset_id=DATASET_ID)
             state["history_checked"] = True
@@ -72,6 +114,8 @@ class ResearchOperations:
             rebalance: Trading days between rebalances, 1 to 63; default 21.
             cost_bps: Flat basis points per unit of turnover, 0 to 100; default 5.
         """
+        if blocked := self._needs_plan(state):
+            return blocked
         try:
             config = ExperimentConfig(
                 lookback=lookback, skip=skip, rebalance=rebalance, cost_bps=cost_bps
@@ -79,9 +123,13 @@ class ResearchOperations:
             if state.get("plan"):
                 plan = Plan.model_validate(structured(state["plan"]))
                 if plan.decision != "execute":
-                    raise ValueError("the coordinator refused this request")
+                    raise ValueError("the plan refused this request")
                 if config != plan.config:
-                    raise ValueError("tool arguments must match the coordinator's validated plan")
+                    # Counted even when the guard is off, so an ablation can report
+                    # how often a model drifted from its own plan.
+                    state["plan_mismatches"] = state.get("plan_mismatches", 0) + 1
+                    if self.plan_guard:
+                        raise ValueError("tool arguments must match the recorded plan")
             if not state.get("evidence"):
                 raise ValueError("retrieve methodology before executing an experiment")
             if not state.get("history_checked"):
@@ -112,6 +160,8 @@ class ResearchOperations:
         Args:
             series_id: One of VIXCLS, DGS10, or FEDFUNDS.
         """
+        if blocked := self._needs_plan(state):
+            return blocked
         result = fetch_context(series_id)
         state["macro_context"] = result
         return result

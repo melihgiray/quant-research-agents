@@ -38,6 +38,61 @@ The artifact includes a snapshot and fingerprint of the cases, package versions,
 trial numbers, execution order, and reviewer correction counts. Results are saved
 after each attempt, so interrupted evaluations retain completed outcomes.
 
+## Is single versus multi a fair comparison?
+
+Until this revision it was not. Two implementation differences could have been
+mistaken for an effect of using several agents:
+
+| Difference | Before | Now |
+|---|---|---|
+| Argument guard | `run_backtest` was checked against a plan only in the multi-agent graph, because only the coordinator produced one | Both must commit to a `Plan` before any other tool runs, and the same code checks `run_backtest` against it |
+| Refusal | The single agent refused in one model call; the multi-agent graph still called all four agents | `plan_gate` routes a refusal to a terminal node after the coordinator |
+
+Model calls per run, counted in the offline tests. **These are scripted model turns.
+They show the shape of each graph, not live latency, cost or quality.** A live model
+can batch tool calls, retry, or fail to refuse.
+
+| Scripted path | Single | Multi |
+|---|---|---|
+| Completed experiment, before | 4 | 7 |
+| Completed experiment, now | 5 | 7 |
+| Refused by the first agent, before | 1 | 4 |
+| Refused by the first agent, now | 1 | 1 |
+
+The single agent commits through a `record_plan` tool, which costs it one extra call.
+That overhead belongs to the guard, not to the architecture. To measure what the guard
+is worth, repeat the same evaluation with `--no-plan-guard`:
+
+```sh
+quant-agents evaluate --live --trials 3 --seed 42
+quant-agents evaluate --live --trials 3 --seed 42 --no-plan-guard
+```
+
+The setting applies to both architectures and is saved as `plan_guard` in
+`runtime_settings`. With the guard off, both prompts still ask for a plan, but a missing
+plan or different backtest arguments no longer block execution. `plan_mismatches` counts
+backtest calls that differ from the recorded plan in either setting. The summary reports
+`plan_mismatch_rate` and `median_model_calls` beside pass rates. A run that never
+recorded a plan has nothing to compare, so inspect its trace before reading zero
+mismatches as agreement.
+
+Differences that remain, and belong in any interpretation:
+
+- **Who writes the plan.** The coordinator plans in a separate model call and the analyst
+  receives that plan. The single agent is checked against its own earlier commitment. The
+  guard catches later drift in both; it catches a wrong initial plan in neither. The
+  `requested_configuration` score covers that case.
+- **Who reviews.** The multi-agent reviewer gets canonical records in a fresh prompt. The
+  single agent reviews with its own full history in context.
+- **How a refusal is expressed.** The coordinator returns a `Plan` with `decision: refuse`.
+  The single agent returns a refused `Review`. A refusal that wrongly contains numerical
+  claims can use the correction step; an invalid plan fails the run.
+- **No second opinion on refusals.** Stopping early means a wrong coordinator refusal is
+  final. Nothing was lost here: the later agents were already told not to act on a
+  refused plan, and the tool blocked execution.
+- **Shared call limit.** Both get 16 calls by default, which leaves the multi-agent graph
+  less room for retries.
+
 ## Before reporting a comparison
 
 `quant-agents summarize path/to/evaluation.json` reports per-architecture pass

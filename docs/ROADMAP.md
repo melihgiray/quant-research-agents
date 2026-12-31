@@ -34,6 +34,8 @@ The next decision depends on a live Gemini run. Pin a concrete model ID and use 
 - [ ] Freeze a held-out task set and publish repeated live evaluation results.
 - [x] Add one bounded reviewer correction with fault-injection integration tests.
 - [x] Isolate evaluation databases, shuffle trials, and retain failure artifacts.
+- [x] Give both architectures the same plan guard and early refusal, with a recorded ablation.
+- [ ] Measure the plan guard's live effect on pass rate, model calls and cost.
 - [ ] Measure the correction step's live success rate, benefit, latency and cost.
 - [x] Implement the CrewAI workflow and verify the same supported and refused cases offline.
 - [ ] Exercise the live Gemini paths and evaluate a second provider on matched cases.

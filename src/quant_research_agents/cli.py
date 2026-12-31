@@ -72,6 +72,11 @@ def main() -> int:
             action="store_true",
             help="Disable the correction attempt for an ablation",
         )
+        options_parser.add_argument(
+            "--no-plan-guard",
+            action="store_true",
+            help="Stop enforcing the recorded plan in both architectures for an ablation",
+        )
     retrieval = commands.add_parser(
         "evaluate-retrieval", help="Score retrieval without model calls"
     )
@@ -169,6 +174,7 @@ def main() -> int:
                 max_llm_calls=args.max_llm_calls,
                 timeout_seconds=args.timeout_seconds,
                 review_repair=not args.no_review_repair,
+                plan_guard=not args.no_plan_guard,
             )
             if args.command in {"demo", "run", "evaluate", "plan-evaluation"}
             else None

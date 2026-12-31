@@ -87,6 +87,8 @@ async def run_research(
         "estimated_cost_usd": None,
         "tool_calls": [],
         "review_repair_attempts": 0,
+        "plan_mismatches": 0,
+        "model_calls": 0,
         "error_type": None,
     }
     sessions = InMemorySessionService()
@@ -96,6 +98,12 @@ async def run_research(
         else model_factory
     )
     runner = None
+
+    def count_model_call(callback_context, llm_request):
+        # ADK runs this callback just before its own limit check, so the call that
+        # trips the limit reaches this point but is never sent to a model.
+        metadata["model_calls"] = min(metadata["model_calls"] + 1, limits.max_llm_calls)
+
     try:
         agent = build_agent(
             Path(workspace),
@@ -103,6 +111,8 @@ async def run_research(
             database_url=database_url,
             model_factory=factory,
             review_repair=limits.review_repair,
+            plan_guard=limits.plan_guard,
+            before_model_callback=count_model_call,
             evidence_index=evidence_index,
         )
         runner = Runner(app_name="quant_research_agents", node=agent, session_service=sessions)
@@ -125,10 +135,9 @@ async def run_research(
                         for call in event.get_function_calls()
                     ]
                     metadata["tool_calls"].extend(call["name"] for call in calls)
-                    if "review_repair_attempts" in event.actions.state_delta:
-                        metadata["review_repair_attempts"] = event.actions.state_delta[
-                            "review_repair_attempts"
-                        ]
+                    for key in ("review_repair_attempts", "plan_mismatches"):
+                        if key in event.actions.state_delta:
+                            metadata[key] = event.actions.state_delta[key]
                     usage = getattr(event, "usage_metadata", None)
                     if usage:
                         metadata["usage_observed"] = True

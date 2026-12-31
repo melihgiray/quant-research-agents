@@ -24,6 +24,7 @@ def test_call_budget_stops_workflow_before_experiment(tmp_path):
     assert result["status"] == "failed"
     assert "run_backtest" not in result["tool_calls"]
     assert result["runtime_settings"]["max_llm_calls"] == 1
+    assert result["model_calls"] == 1
     assert not list(tmp_path.glob("runs/*/report/report.json"))
 
 
