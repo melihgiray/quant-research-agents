@@ -26,7 +26,7 @@ The evaluation preview above schedules four attempts across two architectures an
 The automated tests exercise mathematical invariants, SQL persistence, API failure
 handling, and real ADK graph execution with scripted model responses. These prove
 integration behavior on fixtures, not Gemini reasoning or multi-agent superiority.
-No live benchmark scores are recorded yet.
+The first live scores are in [results](results/2026-12-31-gpt-oss-20b.md).
 
 `evals/cases.json` contains eight visible development cases. The harness runs both
 architectures and writes every outcome, failed run, elapsed time, observed token
@@ -136,8 +136,9 @@ because a tag such as `gpt-oss:20b` can later point to different weights. Local 
 describe that model on that machine. They are not evidence about hosted models, and
 `observed_cost_usd` of zero means no API charge, not that the run was free to operate.
 
-`evals/heldout_cases.json` holds 12 tasks that no prompt was tuned on. If a prompt is
-ever changed in response to one, move that task to `evals/cases.json`.
+`evals/heldout_cases.json` holds 12 tasks that no prompt was tuned on. They were first run on
+31 December 2026, so they are no longer unseen. Any change prompted by those results needs
+new held-out tasks for a fresh score.
 
 ## Reading failures
 
