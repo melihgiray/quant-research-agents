@@ -40,7 +40,8 @@ def reply(request):
     if "Refuse this." in json.dumps(request["messages"]):
         body = {"status": "refused", "summary": "Unsupported.", "citations": [], "claims": []}
         if "record_plan" not in tools:
-            body = {"decision": "refuse", "reason": "Unsupported.", "config": CONFIG}
+            impossible = {**CONFIG, "lookback": 42, "skip": 63}
+            body = {"decision": "refuse", "reason": "Unsupported.", "config": impossible}
             return {"content": json.dumps({**body, "research_query": "scope"})}
         return {"content": json.dumps({**body, "limitations": []})}
 

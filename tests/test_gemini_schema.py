@@ -37,3 +37,15 @@ def test_default_gemini_model_retries_overload_and_rate_limits(tmp_path, monkeyp
     assert model.model == "gemini-test"
     assert model.retry_options.attempts == 4
     assert set(model.retry_options.http_status_codes) == {429, 503}
+
+
+def test_a_refusal_can_name_impossible_values_but_an_experiment_cannot():
+    plan = {
+        "decision": "refuse",
+        "reason": "The skip is longer than the lookback.",
+        "config": {"lookback": 42, "skip": 63},
+        "research_query": "scope",
+    }
+    assert Plan.model_validate_json(json.dumps(plan)).decision == "refuse"
+    with pytest.raises(ValidationError, match="skip must be shorter"):
+        Plan.model_validate({**plan, "decision": "execute"})

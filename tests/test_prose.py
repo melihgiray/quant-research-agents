@@ -334,3 +334,19 @@ def test_number_from_an_uncited_note_is_rejected_before_saving(saved_report):
         validate_review(review, saved_report["experiment"], evidence)
     review = review.model_copy(update={"citations": [cited, "uncited"]})
     validate_review(review, saved_report["experiment"], evidence)
+
+
+@pytest.mark.parametrize("minus", ["-", "\u2212", "\u2013"])
+def test_every_way_of_writing_a_minus_sign_is_read_the_same(minus):
+    # Baseline annual return is -9.5844% and Sharpe -1.1906 at these settings.
+    config = ExperimentConfig(lookback=504, skip=63, rebalance=63, cost_bps=100)
+    losing = run_experiment(config)
+    text = f"The baseline had an annual return of {minus}9.58 % and a Sharpe of {minus}1.19."
+    assert prose_issues([text], losing, []) == []
+    wrong = f"The baseline had an annual return of {minus}8.58 %."
+    assert prose_issues([wrong], losing, [])
+
+
+def test_an_en_dash_minus_on_a_gain_is_rejected_but_ranges_still_work(check):
+    assert check("The baseline annual return was \u20133.76%.")
+    assert check("Annual returns were 3.76\u20133.95%.") == []
