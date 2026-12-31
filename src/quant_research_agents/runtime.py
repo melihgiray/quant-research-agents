@@ -1,6 +1,5 @@
 import asyncio
 import json
-import os
 import time
 import uuid
 from datetime import datetime, timezone
@@ -15,6 +14,7 @@ from .agents import build_agent
 from .demo_model import ScriptedDemoModel
 from .models import RunLimits
 from .provenance import capture_provenance
+from .providers import failure_details, is_local, require_model_access, selected_model
 from .retrieval import EvidenceIndex
 
 DEFAULT_REQUEST = (
@@ -40,25 +40,13 @@ async def run_research(
         raise ValueError("mode must be live or scripted")
     if mode == "scripted" and request != DEFAULT_REQUEST:
         raise ValueError("scripted mode only supports the fixed demonstration request")
-    if (
-        mode == "live"
-        and model_factory is None
-        and not (
-            os.getenv("GOOGLE_API_KEY")
-            or os.getenv("GEMINI_API_KEY")
-            or os.getenv("GOOGLE_GENAI_USE_VERTEXAI", "").lower() == "true"
-        )
-    ):
-        raise ValueError("Set GOOGLE_API_KEY in your local .env before running Gemini.")
+    if mode == "live" and model_factory is None:
+        require_model_access(selected_model())
     run_id = uuid.uuid4().hex
     directory = Path(workspace) / "runs" / run_id
     directory.mkdir(parents=True)
     started = time.perf_counter()
-    model_name = (
-        "scripted-integration-fixture"
-        if mode == "scripted"
-        else os.getenv("QUANT_MODEL", "gemini-flash-latest")
-    )
+    model_name = "scripted-integration-fixture" if mode == "scripted" else selected_model()
     origin = (
         "injected"
         if model_factory is not None
@@ -82,14 +70,17 @@ async def run_research(
         "status": "running",
         "prompt_tokens": 0,
         "output_tokens": 0,
+        "thinking_tokens": 0,
         "total_tokens": 0,
         "usage_observed": False,
-        "estimated_cost_usd": None,
+        # Local runs have no API charge; electricity and hardware are not counted.
+        "estimated_cost_usd": 0.0 if origin == "provider" and is_local(model_name) else None,
         "tool_calls": [],
         "review_repair_attempts": 0,
         "plan_mismatches": 0,
         "model_calls": 0,
         "error_type": None,
+        "failure": None,
     }
     sessions = InMemorySessionService()
     factory = (
@@ -143,6 +134,7 @@ async def run_research(
                         metadata["usage_observed"] = True
                         metadata["prompt_tokens"] += usage.prompt_token_count or 0
                         metadata["output_tokens"] += usage.candidates_token_count or 0
+                        metadata["thinking_tokens"] += usage.thoughts_token_count or 0
                         metadata["total_tokens"] += usage.total_token_count or 0
                     record = {
                         "event_id": event.id,
@@ -173,12 +165,16 @@ async def run_research(
         metadata.update(status="interrupted", error_type="CancelledError")
         raise
     except Exception as error:
-        metadata.update(status="failed", error_type=type(error).__name__)
+        metadata.update(
+            status="failed",
+            error_type=type(error).__name__,
+            failure=failure_details(error),
+        )
         raise
     finally:
         metadata["elapsed_seconds"] = round(time.perf_counter() - started, 3)
         if not metadata["usage_observed"]:
-            for key in ("prompt_tokens", "output_tokens", "total_tokens"):
+            for key in ("prompt_tokens", "output_tokens", "thinking_tokens", "total_tokens"):
                 metadata[key] = None
         (directory / "run.json").write_text(json.dumps(metadata, indent=2, allow_nan=False))
         if runner is not None:

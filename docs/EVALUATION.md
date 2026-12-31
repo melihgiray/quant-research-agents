@@ -26,7 +26,7 @@ The evaluation preview above schedules four attempts across two architectures an
 The automated tests exercise mathematical invariants, SQL persistence, API failure
 handling, and real ADK graph execution with scripted model responses. These prove
 integration behavior on fixtures, not Gemini reasoning or multi-agent superiority.
-No live benchmark scores are recorded yet.
+The first live scores are in [results](results/2026-12-31-gpt-oss-20b.md).
 
 `evals/cases.json` contains eight visible development cases. The harness runs both
 architectures and writes every outcome, failed run, elapsed time, observed token
@@ -90,8 +90,78 @@ Differences that remain, and belong in any interpretation:
 - **No second opinion on refusals.** Stopping early means a wrong coordinator refusal is
   final. Nothing was lost here: the later agents were already told not to act on a
   refused plan, and the tool blocked execution.
+- **How the review is submitted.** Gemini takes an output schema and tools in one request.
+  Local models through LiteLLM do not, so ADK gives the single agent, which has tools, a
+  `set_model_response` tool for its review. The multi-agent planner and reviewer have no
+  tools and get schema-constrained output. On local models this can favor multi-agent, so
+  read `invalid_output` failures before crediting the architecture.
+- **What each agent is told.** Until the second local check, only the single agent saw the
+  allowed parameter ranges and its output schema, through its tool definitions. The
+  coordinator saw neither and refused a supported 20 bps request. Both designs now get
+  ranges generated from the validator, and agents without tools see their schema. This
+  was changed after a development case, before any held-out task had run, but it does
+  state the rules that `h05`, `h08` and `h10` test.
+- **What each agent is asked.** Until the third local check, the analyst and reviewer
+  received only the previous agent's notes as their user message, never the original
+  request. In that check the analyst treated the notes as pasted text and ran nothing. The
+  single agent always sees the request. A handoff node now passes it on with labelled notes.
 - **Shared call limit.** Both get 16 calls by default, which leaves the multi-agent graph
   less room for retries.
+
+## Run on a local model
+
+No key or API charge is needed. Install [Ollama](https://ollama.com/download) 0.34.4 or
+newer, which changed how thinking models handle structured output, then:
+
+```sh
+pip install -e ".[local]"
+ollama pull gpt-oss:20b
+export QUANT_MODEL=ollama_chat/gpt-oss:20b
+quant-agents evaluate --live --case-id higher-cost --case-id real-data-required --timeout-seconds 1200
+```
+
+These two development cases check the setup. If they behave, run the held-out set:
+
+```sh
+quant-agents evaluate --live --cases evals/heldout_cases.json --trials 3 --timeout-seconds 1200
+```
+
+If the run stops, repeat the same command with `--resume path/to/evaluation.json`.
+Finished attempts are kept and the interrupted one starts again, counted in `restarts`.
+Resuming is refused if the model, code, packages, cases or limits changed. If the local
+server stops answering, the evaluation stops instead of failing every remaining attempt.
+
+The artifact records the model digest, quantization, context size and Ollama version,
+because a tag such as `gpt-oss:20b` can later point to different weights. Local results
+describe that model on that machine. They are not evidence about hosted models, and
+`observed_cost_usd` of zero means no API charge, not that the run was free to operate.
+
+`evals/heldout_cases.json` holds 12 tasks that no prompt was tuned on. They were first run on
+31 December 2026, so they are no longer unseen. Any change prompted by those results needs
+new held-out tasks for a fresh score.
+
+## Reading failures
+
+Each failed attempt has one automatic category:
+
+| Category | Meaning |
+|---|---|
+| `provider` | Rate limit, overload or lost connection |
+| `limit` | Model-call cap or timeout reached |
+| `invalid_output` | Broken schema, malformed tool call, false number or invented citation |
+| `skipped_backtest` | Accepted a supported task and used tools, then refused without trying the backtest |
+| `wrong_decision` | Refused a supported task, or ran an unsupported one |
+| `wrong_parameters` | Completed with a different configuration from the one requested |
+| `failed_check` | Another automatic check failed |
+| `harness` | An unexpected exception, likely a bug here |
+
+A skipped backtest is saved as a refusal, and its stated reason can be false. Neither
+design gets a retry for it, so the evaluation measures how often it happens.
+
+These are a first sort, not a diagnosis. Read the trace before publishing a cause.
+`task_comparison` counts each task once, by its pass rate, because three repeats of one
+task are not three independent observations. Its sign test needs at least six differing
+tasks, all favoring one side, to fall below 0.05.
 
 ## Before reporting a comparison
 

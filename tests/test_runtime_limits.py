@@ -79,7 +79,7 @@ def test_disabling_review_repair_fails_first_bad_claim(tmp_path):
     [
         {"max_llm_calls": 0},
         {"max_llm_calls": 65},
-        {"timeout_seconds": 601},
+        {"timeout_seconds": 3601},
         {"timeout_seconds": float("nan")},
         {"max_llm_calls": True},
     ],

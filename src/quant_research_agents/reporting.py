@@ -25,6 +25,8 @@ def validate_review(
         raise ReviewValidationError("review must cite retrieved evidence IDs only")
     if not review.claims:
         raise ReviewValidationError("review must include verifiable numerical claims")
+    if not any(item.strip() for item in review.limitations):
+        raise ReviewValidationError("review must state at least one limitation")
     if {claim.variant for claim in review.claims} != {"baseline", "volatility_scaled"}:
         raise ReviewValidationError("review must include a numerical claim for both variants")
     recomputed = validate_result(result)

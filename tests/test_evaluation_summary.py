@@ -91,3 +91,48 @@ def test_pairs_match_by_case_and_trial_and_retain_failed_and_partial_attempts():
     assert pairs["unmatched"] == [{"case_id": "b", "trial": 1, "recorded": ["single"]}]
     with pytest.raises(ValueError, match="duplicate attempt"):
         summarize_evaluation({"mode": "live", "results": [*entries, entries[0]]})
+
+
+def test_tasks_are_compared_once_however_many_times_they_repeat():
+    def entries(case, architecture, passes):
+        return [
+            {
+                "case_id": case,
+                "trial": trial,
+                "architecture": architecture,
+                "automated_pass": passed,
+                "run": None,
+            }
+            for trial, passed in enumerate(passes, 1)
+        ]
+
+    results = []
+    for number in range(6):
+        results += entries(f"t{number}", "single", [True, True, True])
+        results += entries(f"t{number}", "multi", [True, False, False])
+    results += entries("tie", "single", [True]) + entries("tie", "multi", [True])
+    results += entries("partial", "single", [True, True]) + entries("partial", "multi", [True])
+    comparison = summarize_evaluation({"mode": "live", "results": results})["task_comparison"]
+    assert comparison["single_better"] == 6 and comparison["multi_better"] == 0
+    assert comparison["tied"] == 1 and comparison["comparable_tasks"] == 7
+    assert comparison["sign_test_p_two_sided"] == pytest.approx(0.03125)
+    assert comparison["architectures"]["multi"]["tasks_always_passed"] == 2
+
+
+def test_failure_categories_separate_provider_errors_from_agent_errors():
+    def entry(**fields):
+        return {"architecture": "multi", "automated_pass": False, "run": None, **fields}
+
+    results = [
+        entry(failure={"category": "provider", "status_code": 429}),
+        entry(checks={"expected_status": False, "requested_configuration": False}),
+        entry(checks={"expected_status": True, "requested_configuration": False}),
+        entry(checks={"expected_status": True, "required_tools": False}),
+    ]
+    group = summarize_evaluation({"mode": "live", "results": results})["architectures"]["multi"]
+    assert group["failure_categories"] == {
+        "provider": 1,
+        "wrong_decision": 1,
+        "wrong_parameters": 1,
+        "failed_check": 1,
+    }

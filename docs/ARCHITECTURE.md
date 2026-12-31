@@ -27,6 +27,9 @@ the tools, data, report schemas, and deterministic checks.
 - **State carries authoritative evidence:** sibling agents’ tool messages are not
   assumed to be forwarded. The reviewer receives canonical result and evidence
   objects from session state, not just an analyst’s prose.
+- **Handoffs repeat the request:** ADK gives an agent only the previous node's output as its
+  user message. Two deterministic nodes add the original request and label the notes as
+  evidence, at no model call.
 - **Separate single-agent baseline:** identical functions and final checks make
   orchestration a measurable design choice, rather than an assumed improvement.
 - **Equal guards in both architectures:** each session commits to one validated `Plan`

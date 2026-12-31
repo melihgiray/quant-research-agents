@@ -5,10 +5,12 @@ import platform
 from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 
+from .providers import is_local, selected_model
+
 
 def diagnose(workspace: Path) -> dict:
     dependencies = {}
-    for name in ("google-adk", "numpy", "pandas", "pydantic", "httpx", "psycopg"):
+    for name in ("google-adk", "numpy", "pandas", "pydantic", "httpx", "psycopg", "litellm"):
         try:
             dependencies[name] = version(name)
         except PackageNotFoundError:
@@ -25,7 +27,10 @@ def diagnose(workspace: Path) -> dict:
         "vertex_requested": os.getenv("GOOGLE_GENAI_USE_VERTEXAI", "").lower() == "true",
         "fred_key_present": bool(os.getenv("FRED_API_KEY")),
     }
+    model = selected_model()
+    local = is_local(model)
     return {
+        "model": model,
         "python": platform.python_version(),
         "dependencies": dependencies,
         "workspace_access_check": writable,
@@ -44,8 +49,14 @@ def diagnose(workspace: Path) -> dict:
                     'Install the optional dependency: pip install -e ".[postgres]"',
                 ),
                 (
-                    not credentials["gemini_key_present"] and not credentials["vertex_requested"],
+                    not local
+                    and not credentials["gemini_key_present"]
+                    and not credentials["vertex_requested"],
                     "Set GOOGLE_API_KEY locally before live Gemini runs; the scripted demo needs no key.",
+                ),
+                (
+                    local and not dependencies["litellm"],
+                    'Install local model support: pip install -e ".[local]"',
                 ),
             )
             if needed

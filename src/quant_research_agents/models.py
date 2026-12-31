@@ -11,13 +11,18 @@ class StrictModel(BaseModel):
         # The Gemini Developer API rejects additionalProperties in response_schema.
         # Unknown fields are still rejected when the response is validated.
         schema = handler(core_schema)
-        handler.resolve_ref_schema(schema).pop("additionalProperties", None)
+        body = handler.resolve_ref_schema(schema)
+        body.pop("additionalProperties", None)
+        # Ollama compiles maxLength into a grammar repetition and can reject the whole
+        # request when it is large. Length limits still apply to the parsed response.
+        for field in body.get("properties", {}).values():
+            field.pop("maxLength", None)
         return schema
 
 
 class RunLimits(StrictModel):
     max_llm_calls: int = Field(default=16, ge=1, le=64, strict=True)
-    timeout_seconds: float = Field(default=180, ge=1, le=600)
+    timeout_seconds: float = Field(default=180, ge=1, le=3600)
     review_repair: bool = Field(default=True, strict=True)
     plan_guard: bool = Field(default=True, strict=True)
 
@@ -53,4 +58,6 @@ class Review(StrictModel):
     summary: str = Field(min_length=1, max_length=4000)
     citations: list[str] = Field(max_length=10)
     claims: list[Claim] = Field(max_length=16)
-    limitations: list[str] = Field(min_length=1, max_length=12)
+    # Required for completed experiments by validate_review, where a gap can be corrected.
+    # A refusal has no experiment to qualify, and the coordinator's refusal needs none.
+    limitations: list[str] = Field(max_length=12)

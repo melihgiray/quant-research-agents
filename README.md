@@ -5,10 +5,13 @@ run a controlled momentum comparison, and save a report whose structured
 numerical claims are checked against the computed return streams.
 
 **Status: working first milestone.** The no-key demo runs the actual ADK graph
-with explicitly scripted model responses and real Python/SQL tools. Gemini
-integration is implemented but has not yet been verified with a live API key.
-The included data is synthetic. There are no claims of investment performance
-or measured improvements from multiple agents.
+with explicitly scripted model responses and real Python/SQL tools.
+The included data is synthetic. There are no claims of investment performance.
+
+**Live result:** on 12 held-out tasks with a local 20B model, 61 of 72 runs passed
+(multi-agent 32 of 36, single-agent 29 of 36). The difference is too small to favor either
+design (p = 0.625). [Results and every failure](docs/results/2026-12-31-gpt-oss-20b.md).
+Gemini has only had a four-run smoke test, which passed on `gemini-3.5-flash-lite`.
 
 For a complete local demonstration and a guide to explaining the implementation,
 follow the [project walkthrough](docs/DEMO_GUIDE.md). Run
@@ -79,7 +82,12 @@ model ID before collecting reproducible benchmarks. The CLI limits each request
 to 16 model calls and 180 seconds; these are execution bounds, not a dollar budget.
 Live requests use your provider account and may incur charges.
 
-The CLI accepts `--max-llm-calls` (1–64), `--timeout-seconds` (1–600), and
+To use a local model through Ollama instead, with no key, set
+`QUANT_MODEL=ollama_chat/<model>` and follow the
+[local model steps](docs/EVALUATION.md#run-on-a-local-model). Tests cover that path
+against a stand-in server; [real results](docs/results/2026-12-31-gpt-oss-20b.md) are recorded separately.
+
+The CLI accepts `--max-llm-calls` (1–64), `--timeout-seconds` (1–3600), and
 `--no-review-repair` and `--no-plan-guard` on `run`, `demo`, and `evaluate`. Defaults remain
 16 calls, 180 seconds and one possible correction. Every run records the selected
 settings. Disabling correction provides an ablation without changing the tools
@@ -153,8 +161,8 @@ They read the reviewer's summary and limitations using fixed rules, not a model.
 
 `tests/test_prose.py` pins the first five gaps so that this list stays accurate.
 Rejecting every untraceable number also rejects some correct sentences, such as the
-shorthand "252/21 formation window". The rate on live Gemini output is unknown because
-no live run has been recorded.
+shorthand "252/21 formation window". In the [live evaluation](docs/results/2026-12-31-gpt-oss-20b.md) it
+also rejected correct negative values written with an en dash, which is a known bug.
 
 ## What is implemented
 
@@ -167,7 +175,7 @@ no live run has been recorded.
 | External API | FRED context with bounded retries, timeouts, and sanitized errors |
 | Execution | Two momentum variants using attributed code from quant-research-system |
 | Verification | Numerical checks on claims and prose, citation-ID checks, trace export, tests, and CI on pull requests |
-| Evaluation | Eight development cases, isolated databases, shuffled order, repeated trials and failure artifacts; no live scores reported yet |
+| Evaluation | Eight development cases, isolated databases, shuffled order, repeated trials and failure artifacts; [one live local-model result](docs/results/2026-12-31-gpt-oss-20b.md) on 12 held-out tasks |
 
 Retrieval is deliberately small in this release. The trained hybrid retriever from
 [quant-retrieval](https://github.com/melihgiray/quant-retrieval) is not connected yet.
@@ -234,8 +242,10 @@ cost remain `null`, never zero. See [evaluation protocol](docs/EVALUATION.md).
   not economic evidence. See [methodology](docs/METHODOLOGY.md).
 - Citation validation confirms source IDs were retrieved. It does not prove that
   a source supports every sentence. Qualitative interpretation remains unchecked model output.
-- Live Gemini behavior and live FRED access require credentials and have not been
-  verified in this initial implementation. FRED failure paths use mocked HTTP tests.
+- Gemini has not been evaluated beyond a four-run smoke test. Live FRED access has not been
+  verified; its failure paths use mocked HTTP tests.
+- Known bugs from the live evaluation: the multi-agent planner cannot refuse impossible
+  windows, and the prose checker misreads negative numbers written with an en dash.
 - Full hybrid retrieval, a bundled market-data feed, the original walk-forward engine,
   persistent conversational sessions and a second LLM provider are planned.
 - Current requests are one experiment per session; no live trading or arbitrary

@@ -61,6 +61,78 @@ def _compare_pairs(results: list[dict]) -> dict:
     }
 
 
+def classify_failure(entry: dict) -> str | None:
+    """Name why an attempt failed, from its exception or its first failed check."""
+    if entry.get("automated_pass") is True:
+        return None
+    failure = entry.get("failure") or (entry.get("run") or {}).get("failure")
+    if failure:
+        return failure["category"]
+    checks = entry.get("checks") or {}
+    run = entry.get("run") or {}
+    calls = run.get("tool_calls") or []
+    if (
+        checks.get("expected_status") is False
+        and run.get("status") == "refused"
+        and calls
+        and "run_backtest" not in calls
+    ):
+        # It accepted the request and started work, then stopped without the experiment.
+        return "skipped_backtest"
+    if checks.get("expected_status") is False or checks.get("no_execution") is False:
+        return "wrong_decision"
+    if checks.get("requested_configuration") is False:
+        return "wrong_parameters"
+    return "failed_check" if checks else "unrecorded"
+
+
+def _compare_tasks(results: list[dict]) -> dict:
+    """Compare per-task pass rates, because repeats of one task are not independent."""
+    outcomes = {}
+    for entry in results:
+        if entry.get("case_id") is not None:
+            task = outcomes.setdefault(entry["case_id"], {})
+            task.setdefault(entry["architecture"], []).append(entry.get("automated_pass") is True)
+    tasks = {
+        case: {
+            architecture: {"passed": sum(passes), "attempts": len(passes)}
+            for architecture, passes in sorted(task.items())
+        }
+        for case, task in sorted(outcomes.items())
+    }
+    architectures = {}
+    for architecture in ("single", "multi"):
+        rates = [
+            task[architecture]["passed"] / task[architecture]["attempts"]
+            for task in tasks.values()
+            if architecture in task
+        ]
+        architectures[architecture] = {
+            "tasks": len(rates),
+            "mean_task_pass_rate": sum(rates) / len(rates) if rates else None,
+            "tasks_always_passed": sum(rate == 1 for rate in rates),
+        }
+    # Unequal attempts mean an interrupted run, so those tasks are not compared.
+    comparable = [
+        (task["single"]["passed"], task["multi"]["passed"])
+        for task in tasks.values()
+        if len(task) == 2 and task["single"]["attempts"] == task["multi"]["attempts"]
+    ]
+    single = sum(left > right for left, right in comparable)
+    multi = sum(right > left for left, right in comparable)
+    differing = single + multi
+    tail = sum(math.comb(differing, k) for k in range(min(single, multi) + 1)) / 2**differing
+    return {
+        "tasks": tasks,
+        "architectures": architectures,
+        "comparable_tasks": len(comparable),
+        "single_better": single,
+        "multi_better": multi,
+        "tied": len(comparable) - differing,
+        "sign_test_p_two_sided": min(1.0, 2 * tail) if differing else None,
+    }
+
+
 def summarize_evaluation(payload: dict) -> dict:
     if payload.get("mode") != "live":
         raise ValueError("agent quality summaries require a live evaluation artifact")
@@ -113,6 +185,10 @@ def summarize_evaluation(payload: dict) -> dict:
             "attempted": len(entries),
             "automated_passes": passed,
             "automated_pass_rate": passed / len(entries),
+            "failure_categories": dict(
+                Counter(category for r in entries if (category := classify_failure(r)))
+            ),
+            "restarted_attempts": sum(bool(r.get("restarts")) for r in entries),
             "model_origins": dict(Counter(r.get("model_origin", "unknown") for r in runs)),
             "statuses": dict(
                 Counter((r.get("run") or {}).get("status", "unrecorded") for r in entries)
@@ -140,10 +216,12 @@ def summarize_evaluation(payload: dict) -> dict:
     return {
         "mode": "live",
         "evaluation_status": payload.get("status", "unknown"),
+        "model": payload.get("model"),
         "runtime_settings": payload.get("runtime_settings"),
         "recorded_attempts": len(results),
         "scheduled_runs": payload.get("scheduled_runs"),
         "architectures": groups,
         "paired_outcomes": _compare_pairs(results),
+        "task_comparison": _compare_tasks(results),
         "limits": "Descriptive development-set statistics, not evidence of superiority. All recorded failures remain in pass-rate denominators. Latency uses recorded durations, including failures; p95 is nearest-rank. Token/cost sums cover observed values only, never missing usage. Check model, source and runtime settings before comparison.",
     }
