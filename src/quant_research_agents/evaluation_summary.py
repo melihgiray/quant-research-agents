@@ -69,6 +69,16 @@ def classify_failure(entry: dict) -> str | None:
     if failure:
         return failure["category"]
     checks = entry.get("checks") or {}
+    run = entry.get("run") or {}
+    calls = run.get("tool_calls") or []
+    if (
+        checks.get("expected_status") is False
+        and run.get("status") == "refused"
+        and calls
+        and "run_backtest" not in calls
+    ):
+        # It accepted the request and started work, then stopped without the experiment.
+        return "skipped_backtest"
     if checks.get("expected_status") is False or checks.get("no_execution") is False:
         return "wrong_decision"
     if checks.get("requested_configuration") is False:

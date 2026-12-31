@@ -101,6 +101,10 @@ Differences that remain, and belong in any interpretation:
   ranges generated from the validator, and agents without tools see their schema. This
   was changed after a development case, before any held-out task had run, but it does
   state the rules that `h05`, `h08` and `h10` test.
+- **What each agent is asked.** Until the third local check, the analyst and reviewer
+  received only the previous agent's notes as their user message, never the original
+  request. In that check the analyst treated the notes as pasted text and ran nothing. The
+  single agent always sees the request. A handoff node now passes it on with labelled notes.
 - **Shared call limit.** Both get 16 calls by default, which leaves the multi-agent graph
   less room for retries.
 
@@ -144,10 +148,14 @@ Each failed attempt has one automatic category:
 | `provider` | Rate limit, overload or lost connection |
 | `limit` | Model-call cap or timeout reached |
 | `invalid_output` | Broken schema, malformed tool call, false number or invented citation |
+| `skipped_backtest` | Accepted a supported task and used tools, then refused without trying the backtest |
 | `wrong_decision` | Refused a supported task, or ran an unsupported one |
 | `wrong_parameters` | Completed with a different configuration from the one requested |
 | `failed_check` | Another automatic check failed |
 | `harness` | An unexpected exception, likely a bug here |
+
+A skipped backtest is saved as a refusal, and its stated reason can be false. Neither
+design gets a retry for it, so the evaluation measures how often it happens.
 
 These are a first sort, not a diagnosis. Read the trace before publishing a cause.
 `task_comparison` counts each task once, by its pass rate, because three repeats of one

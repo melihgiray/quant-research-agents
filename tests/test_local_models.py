@@ -68,7 +68,7 @@ def reply(request):
         return call(*steps[len(results)]) if len(results) < 2 else {"content": "Experiment done."}
     fields = dict(line.split(": ", 1) for line in system.splitlines() if "_JSON: " in line)
     if "EXPERIMENT_JSON" in fields:
-        experiment = json.loads(fields["EXPERIMENT_JSON"])
+        experiment = json.loads(fields["EXPERIMENT_JSON"]) or {"metrics": {}}
         body = review(experiment["metrics"], json.loads(fields["EVIDENCE_JSON"]))
     else:
         body = {
@@ -80,9 +80,27 @@ def reply(request):
     return {"content": json.dumps(body)}
 
 
+def without_backtest(request, answer):
+    """Stop where run_backtest would start, then have the review refuse."""
+    refusal = {"status": "refused", "summary": "No tool.", "citations": [], "claims": []}
+    call = (answer.get("tool_calls") or [{"function": {"name": ""}}])[0]["function"]["name"]
+    if call == "run_backtest":
+        tools = {tool["function"]["name"] for tool in request["tools"]}
+        if "record_plan" not in tools:
+            return {"content": "How can I help you next?"}
+        arguments = {**refusal, "limitations": []}
+        return {
+            "content": "",
+            "tool_calls": [{"function": {"name": "set_model_response", "arguments": arguments}}],
+        }
+    if request.get("format") and "claims" in request["format"]["properties"]:
+        return {"content": json.dumps({**refusal, "limitations": []})}
+    return answer
+
+
 @pytest.fixture
 def ollama(monkeypatch):
-    state = {"requests": [], "break_after": None}
+    state = {"requests": [], "break_after": None, "skip_backtest": False}
 
     class Handler(BaseHTTPRequestHandler):
         def send(self, status, body):
@@ -116,7 +134,10 @@ def ollama(monkeypatch):
             if state["break_after"] is not None and len(state["requests"]) > state["break_after"]:
                 self.send(503, {"error": "stopped"})
                 return
-            message = {"role": "assistant", **reply(request)}
+            answer = reply(request)
+            if state["skip_backtest"]:
+                answer = without_backtest(request, answer)
+            message = {"role": "assistant", **answer}
             self.send(
                 200,
                 {
@@ -235,3 +256,25 @@ def test_every_deciding_agent_is_told_the_same_ranges_and_its_output_shape(ollam
             shown = json.loads(prompt.split("matching this schema: ")[1].splitlines()[0])
             assert shown["properties"].keys() == request["format"]["properties"].keys()
     assert planners == 2
+
+
+def test_every_agent_receives_the_original_request(ollama, cases, tmp_path):
+    asyncio.run(evaluate(cases, tmp_path))
+    first_messages = [
+        next(m["content"] for m in request["messages"] if m["role"] == "user")
+        for request in ollama["requests"]
+    ]
+    assert all("Compare at 20 bps." in message for message in first_messages), first_messages
+    handed_over = [message for message in first_messages if "PREVIOUS_AGENT_NOTES" in message]
+    # Three analyst calls and one reviewer call.
+    assert ["Notes found." in m for m in handed_over] == [True, True, True, False]
+    assert "Experiment done." in handed_over[-1]
+
+
+def test_skipped_backtest_is_its_own_failure_in_both_architectures(ollama, cases, tmp_path):
+    ollama["skip_backtest"] = True
+    result = json.loads(asyncio.run(evaluate(cases, tmp_path)).read_text())
+    assert [entry["run"]["status"] for entry in result["results"]] == ["refused", "refused"]
+    groups = summarize_evaluation(result)["architectures"]
+    for name in ("single", "multi"):
+        assert groups[name]["failure_categories"] == {"skipped_backtest": 1}
