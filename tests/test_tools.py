@@ -22,6 +22,7 @@ def test_tools_require_evidence_and_history_and_write_idempotently(tmp_path):
     tools = ResearchTools(tmp_path)
     context = SimpleNamespace(state={})
     config = ExperimentConfig().model_dump()
+    tools.record_plan(**config, research_query="momentum", reason="test", tool_context=context)
     assert tools.run_backtest(**config, tool_context=context)["status"] == "invalid_experiment"
     tools.search_methodology("momentum volatility costs", context)
     assert tools.run_backtest(**config, tool_context=context)["status"] == "invalid_experiment"
@@ -55,6 +56,46 @@ def test_coordinator_plan_is_enforced(tmp_path):
         == "invalid_experiment"
     )
     assert tools.store.recent() == []
+
+
+def test_guarded_tools_fail_closed_until_a_plan_is_recorded(tmp_path):
+    tools = ResearchTools(tmp_path)
+    context = SimpleNamespace(state={})
+    config = ExperimentConfig().model_dump()
+    assert tools.search_methodology("momentum", context)["status"] == "plan_required"
+    assert tools.list_experiments(5, context)["status"] == "plan_required"
+    assert tools.fetch_macro_context("DGS10", context)["status"] == "plan_required"
+    assert tools.run_backtest(**config, tool_context=context)["status"] == "plan_required"
+    assert context.state == {}
+    assert tools.store.recent() == []
+
+
+def test_recorded_plan_is_validated_and_cannot_be_changed(tmp_path):
+    tools = ResearchTools(tmp_path)
+    context = SimpleNamespace(state={})
+    config = ExperimentConfig().model_dump()
+    details = {"research_query": "momentum", "reason": "test", "tool_context": context}
+    assert tools.record_plan(**{**config, "skip": 0}, **details)["status"] == "invalid_plan"
+    assert "plan" not in context.state
+    first = tools.record_plan(**config, **details)
+    assert first["status"] == "ok"
+    assert tools.record_plan(**config, **details) == first
+    assert tools.record_plan(**{**config, "cost_bps": 20}, **details)["status"] == "invalid_plan"
+    assert context.state["plan"]["config"] == config
+
+
+@pytest.mark.parametrize("guard", [True, False])
+def test_plan_mismatch_is_counted_and_only_blocked_by_the_guard(tmp_path, guard):
+    tools = ResearchTools(tmp_path, plan_guard=guard)
+    context = SimpleNamespace(state={})
+    config = ExperimentConfig().model_dump()
+    tools.record_plan(**config, research_query="momentum", reason="test", tool_context=context)
+    tools.search_methodology("momentum", context)
+    tools.list_experiments(5, context)
+    result = tools.run_backtest(**{**config, "cost_bps": 20}, tool_context=context)
+    assert result["status"] == ("invalid_experiment" if guard else "ok")
+    assert context.state["plan_mismatches"] == 1
+    assert len(tools.store.recent()) == int(not guard)
 
 
 def test_sql_queries_do_not_interpolate_user_input(tmp_path):

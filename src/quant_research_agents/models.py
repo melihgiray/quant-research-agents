@@ -19,6 +19,7 @@ class RunLimits(StrictModel):
     max_llm_calls: int = Field(default=16, ge=1, le=64, strict=True)
     timeout_seconds: float = Field(default=180, ge=1, le=600)
     review_repair: bool = Field(default=True, strict=True)
+    plan_guard: bool = Field(default=True, strict=True)
 
 
 class ExperimentConfig(StrictModel):

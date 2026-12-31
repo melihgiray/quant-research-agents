@@ -1,0 +1,90 @@
+# Offline checks only: no API keys are configured and every model turn is scripted.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
+      # Installs only ruff, at the version the tested environment pins.
+      - run: python -m pip install -c requirements-tested.txt ruff
+      - run: ruff check .
+      - run: ruff format --check .
+
+  adk:
+    name: adk + postgres
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: quant
+          POSTGRES_PASSWORD: ci-only
+          POSTGRES_DB: quant_agents_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U quant -d quant_agents_test"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      TEST_POSTGRES_URL: postgresql://quant:ci-only@localhost:5432/quant_agents_test
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
+          cache: pip
+          cache-dependency-path: |
+            pyproject.toml
+            requirements-tested.txt
+      - run: python -m pip install -c requirements-tested.txt -e ".[dev,postgres]"
+      - run: pytest -q --ignore=tests/test_postgres.py
+      # The PostgreSQL test skips itself when no database is configured, and a skip
+      # exits 0. Requiring a pass stops a broken service from looking green.
+      - name: PostgreSQL integration test (must run, not skip)
+        shell: bash
+        run: |
+          pytest -q tests/test_postgres.py | tee postgres.log
+          grep -q "1 passed" postgres.log
+      - run: quant-agents demo
+
+  # CrewAI pins google-genai ~=1.65 while ADK needs >=2.30, so the two cannot share
+  # an environment.
+  crewai:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      PYTHONPATH: src
+      CREWAI_DISABLE_TELEMETRY: 'true'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
+          cache: pip
+          cache-dependency-path: integrations/crewai/requirements.txt
+      - run: python -m pip install -r integrations/crewai/requirements.txt "pytest==9.2.0"
+      - run: python -m pytest -q integrations/crewai

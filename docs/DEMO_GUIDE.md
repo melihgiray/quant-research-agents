@@ -26,9 +26,10 @@ provenance fields to identify the code, corpus and dependencies behind the resul
 
 1. **Agent collaboration:** `agents.py` constructs the coordinator, researcher,
    analyst and reviewer graph. Typed plans and canonical session state carry the
-   contract between roles. A single-agent baseline uses the same tools.
+   contract between roles, and a refused plan ends the run at the coordinator.
+   A single-agent baseline uses the same execution tools and commits to its own plan.
 2. **Tool execution:** `tools.py` enforces retrieval and SQL-history prerequisites,
-   parameter bounds, and agreement with the coordinator's plan. Calculations run
+   parameter bounds, and agreement with the recorded plan in both architectures. Calculations run
    in Python; the model cannot supply SQL, Python code or replacement price data.
 3. **Retrieval:** `retrieval.py` implements BM25 over five attributed notes.
    `evidence.py` validates IDs and references and fingerprints content. These checks

@@ -28,6 +28,14 @@ the tools, data, report schemas, and deterministic checks.
   objects from session state, not just an analyst’s prose.
 - **Separate single-agent baseline:** identical functions and final checks make
   orchestration a measurable design choice, rather than an assumed improvement.
+- **Equal guards in both architectures:** each session commits to one validated `Plan`
+  before other tools run, and `run_backtest` must match it. The coordinator writes the
+  plan in the multi-agent graph; the single agent calls `record_plan`. The plan is fixed
+  before evidence or past results are seen, so they cannot influence the configuration.
+  `--no-plan-guard` disables enforcement in both as a recorded ablation.
+- **Refusals end at the coordinator:** a deterministic `plan_gate` node routes on the
+  typed decision. It costs no model call. The trade-off is that no later agent can
+  challenge a wrong refusal.
 - **Small local corpus:** makes clone-and-run simple while preserving a real
   retrieval boundary for the existing hybrid retriever later.
 - **SQL idempotency:** experiment identity hashes configuration, engine version,

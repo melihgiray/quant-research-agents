@@ -9,6 +9,7 @@ def test_summary_counts_failures_without_zero_filling_usage():
             "mode": "live",
             "status": "interrupted",
             "scheduled_runs": 8,
+            "runtime_settings": {"plan_guard": False},
             "results": [
                 {
                     "architecture": "multi",
@@ -19,6 +20,8 @@ def test_summary_counts_failures_without_zero_filling_usage():
                         "elapsed_seconds": 2,
                         "usage_observed": True,
                         "total_tokens": 100,
+                        "model_calls": 7,
+                        "plan_mismatches": 1,
                         "review_repair_attempts": 1,
                     },
                 },
@@ -46,6 +49,10 @@ def test_summary_counts_failures_without_zero_filling_usage():
     assert group["usage_coverage"] == pytest.approx(1 / 3)
     assert group["observed_cost_usd"] is None
     assert group["repair_attempt_rate"] == 0.5
+    assert group["median_model_calls"] == 7
+    assert group["model_call_observations"] == 1
+    assert group["plan_mismatch_rate"] == 1
+    assert result["runtime_settings"] == {"plan_guard": False}
     assert result["evaluation_status"] == "interrupted"
 
 

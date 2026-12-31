@@ -99,6 +99,27 @@ class FinalizeReport(BaseAgent):
         )
 
 
+class PlanGate(BaseAgent):
+    """Route on the coordinator's typed decision. An invalid plan fails the run."""
+
+    async def _run_async_impl(self, ctx):
+        plan = Plan.model_validate(structured(ctx.session.state.get("plan")))
+        yield Event(author=self.name, actions=EventActions(route=plan.decision))
+
+
+class RecordRefusal(BaseAgent):
+    """End a refused run with the coordinator's reason and no further model calls."""
+
+    async def _run_async_impl(self, ctx):
+        plan = Plan.model_validate(structured(ctx.session.state.get("plan")))
+        outcome = {"status": "refused", "reason": plan.reason, "review_repair_attempts": 0}
+        yield Event(
+            author=self.name,
+            content=types.Content(role="model", parts=[types.Part(text=json.dumps(outcome))]),
+            actions=EventActions(state_delta={"outcome": outcome}),
+        )
+
+
 def build_agent(
     workspace: Path,
     architecture: str = "multi",
@@ -107,10 +128,14 @@ def build_agent(
     model_factory=None,
     review_repair: bool = True,
     evidence_index: EvidenceIndex | None = None,
+    plan_guard: bool = True,
+    before_model_callback=None,
 ) -> BaseNode:
     if architecture not in {"multi", "single"}:
         raise ValueError("architecture must be multi or single")
-    service = ResearchTools(workspace, database_url, evidence_index=evidence_index)
+    service = ResearchTools(
+        workspace, database_url, evidence_index=evidence_index, plan_guard=plan_guard
+    )
 
     # Up to three retries per call. They use the run timeout but not the model-call allowance.
     def gemini():
@@ -129,6 +154,7 @@ def build_agent(
             tools=tools or [],
             output_schema=schema,
             output_key=output_key,
+            before_model_callback=before_model_callback,
             generate_content_config=types.GenerateContentConfig(
                 temperature=0, max_output_tokens=4096
             ),
@@ -148,12 +174,16 @@ def build_agent(
     if architecture == "single":
         single = llm(
             "single_analyst",
-            """For supported requests call search_methodology,
-then list_experiments, then run_backtest with the requested validated configuration.
+            """Refuse requests outside the supported scope without calling tools; do not
+silently drop user constraints. For supported requests first call record_plan, preserving
+the user's supported parameter choices. Then call search_methodology using the plan's
+research_query, then list_experiments, then run_backtest using exactly the plan config.
+If a tool fails, describe the failure; do not fabricate success.
 FRED context is optional and should only be fetched if the user asks for it.
 """
             + REVIEW_RULES,
             [
+                service.record_plan,
                 service.search_methodology,
                 service.list_experiments,
                 service.run_backtest,
@@ -177,7 +207,7 @@ the user's supported parameter choices. Do not execute or claim to have executed
     researcher = llm(
         "researcher",
         """Read the coordinator plan from state: {plan}
-If refused, do not call tools. Otherwise call search_methodology using the research_query.
+Call search_methodology using the research_query.
 Return relevant evidence IDs and their limitations for the analyst and reviewer.
 """,
         [service.search_methodology],
@@ -187,7 +217,7 @@ Return relevant evidence IDs and their limitations for the analyst and reviewer.
         "experiment_analyst",
         """Coordinator plan: {plan}
 Research findings: {research_notes}
-If refused, do not call tools. Otherwise call list_experiments, then run_backtest using
+Call list_experiments, then run_backtest using
 exactly the plan config. If a tool fails, describe the failure; do not fabricate success.
 Fetch FRED context only if requested, and keep it separate from the experiment.
 Return the experiment ID, exact metrics, and limitations for review.
@@ -196,12 +226,15 @@ Return the experiment ID, exact metrics, and limitations for review.
         output_key="analysis_notes",
     )
 
+    gate = PlanGate(name="plan_gate")
+    refusal = RecordRefusal(name="record_refusal")
     reviewer = llm("reviewer", reviewer_instruction, schema=Review, output_key="review")
     return Workflow(
         name="quant_research_multi",
         edges=[
             (START, coordinator),
-            (coordinator, researcher),
+            (coordinator, gate),
+            (gate, {"execute": researcher, "refuse": refusal}),
             (researcher, analyst),
             (analyst, reviewer),
             (reviewer, finalizer),
