@@ -91,6 +91,6 @@ def test_agent_history_excludes_imported_metadata_before_applying_limit(tmp_path
     imported = save_registered(tmp_path, record["dataset_id"], ExperimentConfig())
     assert store.recent(1)[0]["experiment_id"] == imported["experiment_id"]
     context = SimpleNamespace(state={})
-    history = ResearchTools(tmp_path).list_experiments(1, context)
+    history = ResearchTools(tmp_path, plan_guard=False).list_experiments(1, context)
     assert [r["experiment_id"] for r in history["experiments"]] == [fixture["experiment_id"]]
     assert context.state["history_checked"]

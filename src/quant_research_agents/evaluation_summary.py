@@ -98,6 +98,16 @@ def summarize_evaluation(payload: dict) -> dict:
             if (value := _nonnegative(r.get("review_repair_attempts"), "review_repair_attempts"))
             is not None
         ]
+        model_calls = [
+            value
+            for r in runs
+            if (value := _nonnegative(r.get("model_calls"), "model_calls")) is not None
+        ]
+        mismatches = [
+            value
+            for r in runs
+            if (value := _nonnegative(r.get("plan_mismatches"), "plan_mismatches")) is not None
+        ]
         passed = sum(r.get("automated_pass") is True for r in entries)
         groups[architecture] = {
             "attempted": len(entries),
@@ -118,12 +128,19 @@ def summarize_evaluation(payload: dict) -> dict:
             "observed_total_tokens": sum(tokens) if tokens else None,
             "cost_observations": len(costs),
             "observed_cost_usd": sum(costs) if costs else None,
+            "model_call_observations": len(model_calls),
+            "median_model_calls": median(model_calls) if model_calls else None,
+            "plan_mismatch_observations": len(mismatches),
+            "plan_mismatch_rate": sum(m > 0 for m in mismatches) / len(mismatches)
+            if mismatches
+            else None,
             "repair_observations": len(repairs),
             "repair_attempt_rate": sum(r > 0 for r in repairs) / len(repairs) if repairs else None,
         }
     return {
         "mode": "live",
         "evaluation_status": payload.get("status", "unknown"),
+        "runtime_settings": payload.get("runtime_settings"),
         "recorded_attempts": len(results),
         "scheduled_runs": payload.get("scheduled_runs"),
         "architectures": groups,

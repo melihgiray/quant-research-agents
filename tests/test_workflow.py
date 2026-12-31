@@ -21,7 +21,11 @@ def test_real_adk_tool_execution_report_and_trace(tmp_path, monkeypatch, archite
     assert result["review_repair_attempts"] == 0
     assert len(result["provenance"]["source_sha256"]) == 64
     assert result["schema_version"] == 1
-    assert result["tool_calls"] == ["search_methodology", "list_experiments", "run_backtest"]
+    tools = ["search_methodology", "list_experiments", "run_backtest"]
+    assert result["tool_calls"] == (["record_plan"] if architecture == "single" else []) + tools
+    # Scripted turns: these counts describe the graph, not a live model.
+    assert result["model_calls"] == {"single": 5, "multi": 7}[architecture]
+    assert result["plan_mismatches"] == 0
     report = json.loads((tmp_path / "runs" / result["run_id"] / "report/report.json").read_text())
     assert report["experiment"]["manifest"]["synthetic"]
     assert len(report["experiment"]["metrics"]) == 2
