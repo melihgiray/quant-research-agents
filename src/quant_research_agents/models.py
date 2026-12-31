@@ -46,6 +46,14 @@ class Plan(StrictModel):
     config: ExperimentConfig
     research_query: str = Field(min_length=1, max_length=500)
 
+    @model_validator(mode="before")
+    @classmethod
+    def ignore_refused_config(cls, data):
+        """A refusal runs nothing, so impossible requested values must not block it."""
+        if isinstance(data, dict) and data.get("decision") == "refuse":
+            return {**data, "config": {}}
+        return data
+
 
 class Claim(StrictModel):
     variant: Literal["baseline", "volatility_scaled"]

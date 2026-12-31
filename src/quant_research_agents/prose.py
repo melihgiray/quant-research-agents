@@ -85,6 +85,8 @@ def _normalize(text: str) -> str:
     text = unicodedata.normalize("NFKC", text)
     text = "".join(c for c in text if unicodedata.category(c) != "Cf")
     text = re.sub("[\u2010-\u2012\u2212]", "-", text)
+    # Models also write a minus as an en dash: "returned \u20139.58%", but not "3\u20135%".
+    text = re.sub(r"(?:(?<=[\s(=~:])|^)\u2013(?=\.?\d)", "-", text)
     text = re.sub("[\u2013\u2014]", " - ", text)
     text = re.sub(r"[*`]", "", text.replace("\u2019", "'")).lower()
     text = re.sub(r"\b(vs|approx|max|ann|vol)\.", r"\1", text)

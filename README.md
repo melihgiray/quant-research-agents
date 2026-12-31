@@ -162,7 +162,7 @@ They read the reviewer's summary and limitations using fixed rules, not a model.
 `tests/test_prose.py` pins the first five gaps so that this list stays accurate.
 Rejecting every untraceable number also rejects some correct sentences, such as the
 shorthand "252/21 formation window". In the [live evaluation](docs/results/2026-12-31-gpt-oss-20b.md) it
-also rejected correct negative values written with an en dash, which is a known bug.
+also rejected correct negative values written with an en dash. That is fixed since.
 
 ## What is implemented
 
@@ -244,8 +244,8 @@ cost remain `null`, never zero. See [evaluation protocol](docs/EVALUATION.md).
   a source supports every sentence. Qualitative interpretation remains unchecked model output.
 - Gemini has not been evaluated beyond a four-run smoke test. Live FRED access has not been
   verified; its failure paths use mocked HTTP tests.
-- Known bugs from the live evaluation: the multi-agent planner cannot refuse impossible
-  windows, and the prose checker misreads negative numbers written with an en dash.
+- Two bugs found by the live evaluation are fixed, but the published scores predate the
+  fixes and have not been rerun. A fresh score needs new held-out tasks.
 - Full hybrid retrieval, a bundled market-data feed, the original walk-forward engine,
   persistent conversational sessions and a second LLM provider are planned.
 - Current requests are one experiment per session; no live trading or arbitrary
