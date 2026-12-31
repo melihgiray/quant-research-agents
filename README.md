@@ -78,7 +78,12 @@ model ID before collecting reproducible benchmarks. The CLI limits each request
 to 16 model calls and 180 seconds; these are execution bounds, not a dollar budget.
 Live requests use your provider account and may incur charges.
 
-The CLI accepts `--max-llm-calls` (1–64), `--timeout-seconds` (1–600), and
+To use a local model through Ollama instead, with no key, set
+`QUANT_MODEL=ollama_chat/<model>` and follow the
+[local model steps](docs/EVALUATION.md#run-on-a-local-model). Tests cover that path
+against a stand-in server; no real local model result is recorded yet.
+
+The CLI accepts `--max-llm-calls` (1–64), `--timeout-seconds` (1–3600), and
 `--no-review-repair` and `--no-plan-guard` on `run`, `demo`, and `evaluate`. Defaults remain
 16 calls, 180 seconds and one possible correction. Every run records the selected
 settings. Disabling correction provides an ablation without changing the tools

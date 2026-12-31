@@ -19,6 +19,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+local = ["litellm>=1.116,<2"]
 postgres = ["psycopg[binary]>=3.2,<4"]
 dev = ["pytest>=8,<10", "ruff>=0.14,<1"]
 

@@ -1,18 +1,17 @@
 import json
-import os
 import uuid
 from pathlib import Path
 from typing import Any
 
 from google.adk.agents import BaseAgent, LlmAgent
 from google.adk.events import Event, EventActions
-from google.adk.models import Gemini
 from google.adk.workflow import START, BaseNode, Workflow
 from google.genai import types
 
 from .models import Plan, Review
 from .operations import structured
 from .policy import POLICY, REVIEW_RULES
+from .providers import build_model, selected_model
 from .reporting import ReviewValidationError, write_report
 from .retrieval import EvidenceIndex
 from .review_gate import checked_review
@@ -137,19 +136,10 @@ def build_agent(
         workspace, database_url, evidence_index=evidence_index, plan_guard=plan_guard
     )
 
-    # Up to three retries per call. They use the run timeout but not the model-call allowance.
-    def gemini():
-        return Gemini(
-            model=os.getenv("QUANT_MODEL", "gemini-flash-latest"),
-            retry_options=types.HttpRetryOptions(
-                attempts=4, initial_delay=4, max_delay=20, http_status_codes=[429, 503]
-            ),
-        )
-
     def llm(role, instruction, tools=None, schema=None, output_key=None):
         return LlmAgent(
             name=role,
-            model=model_factory(role) if model_factory else model or gemini(),
+            model=model_factory(role) if model_factory else model or build_model(selected_model()),
             instruction=instruction if callable(instruction) else POLICY + instruction,
             tools=tools or [],
             output_schema=schema,

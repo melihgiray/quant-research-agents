@@ -13,12 +13,43 @@ from .case_scoring import EvaluationCase as EvaluationCase
 from .case_scoring import score_case as score_case
 from .evidence import content_digest
 from .models import RunLimits
+from .provenance import capture_provenance
+from .providers import describe_model, failure_details, is_local, selected_model
 from .retrieval import EvidenceIndex
 from .runtime import run_research
 
 
 def _write_checkpoint(path: Path, payload: dict) -> None:
     write_json(path, payload)
+
+
+def _resumable(previous: dict, current: dict) -> dict:
+    """Continue only when every remaining attempt would run under the same conditions."""
+    if previous.get("status") == "completed":
+        raise ValueError("this evaluation is already complete")
+    changed = [
+        key
+        for key in (
+            "mode",
+            "model",
+            "cases_sha256",
+            "corpus_sha256",
+            "schedule",
+            "runtime_settings",
+        )
+        if previous.get(key) != current[key]
+    ]
+    # Documentation commits may land during a long run. Code and package changes may not.
+    changed += [
+        key
+        for key in ("source_sha256", "packages", "python")
+        if previous.get("provenance", {}).get(key) != current["provenance"][key]
+    ]
+    if changed:
+        raise ValueError(f"cannot resume: {', '.join(changed)} changed since the first run")
+    previous["status"] = "running"
+    previous.setdefault("resumed_at", []).append(current["started_at"])
+    return previous
 
 
 def plan_evaluation(
@@ -91,6 +122,7 @@ async def evaluate(
     case_ids: list[str] | None = None,
     architectures: list[str] | None = None,
     evidence_index: EvidenceIndex | None = None,
+    resume: Path | None = None,
 ) -> Path:
     evidence_index = evidence_index or EvidenceIndex()
     plan = plan_evaluation(
@@ -100,13 +132,13 @@ async def evaluate(
     cases = plan["cases"]
     by_id = {case["id"]: case for case in cases}
     schedule = plan["schedule"]
-    directory = Path(workspace) / "evaluations" / uuid.uuid4().hex
-    directory.mkdir(parents=True)
-    destination = directory / "evaluation.json"
+    name = selected_model()
+    identity = {"model": describe_model(name), "provenance": capture_provenance(evidence_index)}
     payload = {
         "mode": "live",
         "status": "running",
         "required_model_origin": "provider",
+        **identity,
         "started_at": datetime.now(timezone.utc).isoformat(),
         "cases_sha256": plan["cases_sha256"],
         "corpus_sha256": plan["corpus_sha256"],
@@ -124,9 +156,20 @@ async def evaluate(
         "measure citation entailment, prose accuracy, or planner reasoning. "
         "Review traces manually before comparing architectures.",
     }
+    if resume is None:
+        directory = Path(workspace) / "evaluations" / uuid.uuid4().hex
+        directory.mkdir(parents=True)
+        destination = directory / "evaluation.json"
+    else:
+        destination = Path(resume)
+        directory = destination.parent
+        payload = _resumable(json.loads(destination.read_text()), payload)
+    recorded = {entry["sequence"] for entry in payload["results"]}
     _write_checkpoint(destination, payload)
     try:
         for planned in schedule:
+            if planned["sequence"] in recorded:
+                continue
             sequence, architecture, trial = (
                 planned["sequence"],
                 planned["architecture"],
@@ -136,11 +179,17 @@ async def evaluate(
             # Fresh databases prevent either architecture from seeing a previous
             # trial's experiments. DATABASE_URL intentionally does not apply here.
             run_workspace = directory / f"attempt-{sequence:04d}"
+            restarts = 0
+            while run_workspace.exists():
+                # An interrupted attempt keeps its files; its restart starts clean.
+                restarts += 1
+                run_workspace = directory / f"attempt-{sequence:04d}-restart-{restarts}"
             entry = {
                 "case_id": case["id"],
                 "architecture": architecture,
                 "trial": trial,
                 "sequence": sequence,
+                "restarts": restarts,
             }
             try:
                 outcome = await run_research(
@@ -157,9 +206,15 @@ async def evaluate(
                 entry.update(**score, run=outcome)
             except Exception as error:
                 artifacts = list((run_workspace / "runs").glob("*/run.json"))
+                failure = failure_details(error)
+                if failure["category"] == "provider" and is_local(name):
+                    # A stopped local server would fail every remaining attempt. Stop
+                    # here instead; --resume repeats this attempt.
+                    describe_model(name)
                 entry.update(
                     automated_pass=False,
                     error_type=type(error).__name__,
+                    failure=failure,
                     run=json.loads(artifacts[0].read_text()) if artifacts else None,
                 )
             payload["results"].append(entry)

@@ -17,6 +17,7 @@ from .evaluation import evaluate, plan_evaluation
 from .evaluation_summary import summarize_evaluation
 from .local_research import save_registered
 from .models import ExperimentConfig, RunLimits
+from .providers import require_model_access, selected_model
 from .retrieval import EvidenceIndex
 from .retrieval_comparison import compare_retrieval
 from .retrieval_evaluation import evaluate_retrieval
@@ -49,7 +50,10 @@ def main() -> int:
         "--live",
         action="store_true",
         required=True,
-        help="Acknowledge that this makes billable model calls",
+        help="Acknowledge that this makes real model calls, billable on hosted providers",
+    )
+    evaluation.add_argument(
+        "--resume", type=Path, help="Continue an interrupted evaluation.json with the same options"
     )
     evaluation.add_argument("--cases", type=Path, default=AGENT_CASES)
     evaluation.add_argument("--trials", type=int, default=1, help="Repetitions per case, 1 to 20")
@@ -304,12 +308,7 @@ def main() -> int:
             else:
                 result = store.page(5 if args.limit is None else args.limit, args.before)
         elif args.command == "evaluate":
-            if not (
-                os.getenv("GOOGLE_API_KEY")
-                or os.getenv("GEMINI_API_KEY")
-                or os.getenv("GOOGLE_GENAI_USE_VERTEXAI", "").lower() == "true"
-            ):
-                parser.error("Set GOOGLE_API_KEY in .env before running live evaluations.")
+            require_model_access(selected_model())
             result = {
                 "evaluation_file": str(
                     asyncio.run(
@@ -322,6 +321,7 @@ def main() -> int:
                             case_ids=args.case_id,
                             architectures=args.architecture,
                             evidence_index=index,
+                            resume=args.resume,
                         )
                     )
                 )
