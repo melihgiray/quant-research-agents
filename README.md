@@ -133,7 +133,7 @@ optional correction step, which is recorded separately in run metadata.
 | SQL | SQLite default and an optional PostgreSQL adapter; parameterized queries and idempotent writes |
 | External API | FRED context with bounded retries, timeouts, and sanitized errors |
 | Execution | Two momentum variants using attributed code from quant-research-system |
-| Verification | Numerical checks, citation-ID checks, trace export, tests and a CI template |
+| Verification | Numerical checks, citation-ID checks, trace export, tests, and CI on pull requests |
 | Evaluation | Eight development cases, isolated databases, shuffled order, repeated trials and failure artifacts; no live scores reported yet |
 
 Retrieval is deliberately small in this release. The trained hybrid retriever from
@@ -156,11 +156,20 @@ quant-agents demo
 
 The Compose database is local development only and binds to localhost. Set
 `TEST_POSTGRES_URL` to a disposable database to run the PostgreSQL integration test.
-The [CI template](docs/ci.example.yml) provisions a PostgreSQL service for that test.
-It is not enabled yet: the publishing connection lacks GitHub's workflow permission.
-To enable it, copy the template to `.github/workflows/ci.yml` and commit it using a
-connection with that permission. The local test suite skips PostgreSQL if no test
-database is configured.
+The local test suite skips it if no test database is configured.
+
+## Continuous integration
+
+[CI](.github/workflows/ci.yml) runs on pull requests and on pushes to `main`:
+
+- **lint**: `ruff check` and `ruff format --check`.
+- **adk + postgres**: the main test suite, the PostgreSQL integration test against a
+  PostgreSQL 16 service (the job fails if that test is skipped), and the offline demo.
+- **crewai**: the CrewAI tests in their own environment, because CrewAI and ADK need
+  incompatible `google-genai` versions.
+
+CI uses no API keys and makes no live model calls. A green check shows that the code
+and the scripted workflows behave as expected; it says nothing about live model quality.
 
 Set `FRED_API_KEY` in `.env` to enable `fetch_macro_context`. The allowed series
 are `VIXCLS`, `DGS10`, and `FEDFUNDS`. Current observations provide optional report
