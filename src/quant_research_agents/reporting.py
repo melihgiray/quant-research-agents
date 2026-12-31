@@ -7,6 +7,7 @@ from pathlib import Path
 
 from .integrity import validate_result
 from .models import Review
+from .prose import prose_issues
 from .retrieval import EvidenceIndex
 
 
@@ -14,7 +15,9 @@ class ReviewValidationError(ValueError):
     """Model output can be corrected without changing the executed experiment."""
 
 
-def validate_review(review: Review, result: dict, evidence: list[dict]) -> None:
+def validate_review(
+    review: Review, result: dict, evidence: list[dict], macro_context: dict | None = None
+) -> None:
     if review.status != "completed":
         raise ReviewValidationError("cannot publish a completed experiment with a refusal review")
     known = {item["id"] for item in evidence}
@@ -31,6 +34,11 @@ def validate_review(review: Review, result: dict, evidence: list[dict]) -> None:
             raise ReviewValidationError(
                 f"unsupported numerical claim: {claim.variant}.{claim.metric}"
             )
+    # Saved reports keep only cited notes, so uncited ones must not justify a number.
+    cited = [item for item in evidence if item["id"] in review.citations]
+    issues = prose_issues([review.summary, *review.limitations], result, cited, macro_context)
+    if issues:
+        raise ReviewValidationError("unsupported prose: " + "; ".join(issues[:10]))
 
 
 def write_report(
@@ -43,7 +51,7 @@ def write_report(
     *,
     evidence_index: EvidenceIndex | None = None,
 ) -> dict:
-    validate_review(review, result, evidence)
+    validate_review(review, result, evidence, macro_context)
     directory.mkdir(parents=True, exist_ok=False)
     corpus_sha256 = (evidence_index or EvidenceIndex()).corpus_sha256
     manifest = result["manifest"]
@@ -79,8 +87,9 @@ def write_report(
         "",
         review.summary,
         "",
-        "Automated checks verify structured numerical claims and citation IDs. "
-        "They do not establish that sources entail every sentence of the interpretation.",
+        "Automated checks cover structured claims, citation IDs, numbers written as digits "
+        "in the interpretation, and claims of real market data. They do not establish that "
+        "qualitative statements are true or that sources entail every sentence.",
         "",
         "## Limitations",
         "",
@@ -118,7 +127,7 @@ def write_report(
         "experiment": result,
         "evidence": selected,
         "macro_context": macro_context,
-        "validation": "numeric claims and retrieved citation IDs checked",
+        "validation": "numeric claims, prose numbers and retrieved citation IDs checked",
     }
     (directory / "report.json").write_text(json.dumps(payload, indent=2, allow_nan=False))
     # Escaped plain text keeps all model output inert. A native SVG plots actual

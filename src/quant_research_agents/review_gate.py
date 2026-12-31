@@ -22,5 +22,5 @@ def checked_review(service, state):
     else:
         if result is None:
             raise ReviewValidationError("no executed experiment to report; explain the refusal")
-        validate_review(review, result, state.get("evidence", []))
+        validate_review(review, result, state.get("evidence", []), state.get("macro_context"))
     return review, result

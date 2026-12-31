@@ -19,7 +19,7 @@ Period: 2020-12-22 to 2023-11-01 (747 observations)
 
 The two variants were executed over the same synthetic dataset and cost assumptions. The table records their computed outcomes. This scripted demonstration does not measure model reasoning quality.
 
-Automated checks verify structured numerical claims and citation IDs. They do not establish that sources entail every sentence of the interpretation.
+Automated checks cover structured claims, citation IDs, numbers written as digits in the interpretation, and claims of real market data. They do not establish that qualitative statements are true or that sources entail every sentence.
 
 ## Limitations
 
