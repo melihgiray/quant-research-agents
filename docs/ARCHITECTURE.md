@@ -37,8 +37,9 @@ the tools, data, report schemas, and deterministic checks.
 ## Failure semantics
 
 Invalid tool arguments return typed status messages so an agent can correct them
-within its call budget. FRED has two bounded attempts. Unsupported requests should
-produce explicit refusal; model adherence is a live evaluation target. Missing
+within its call budget. FRED has two bounded attempts. Gemini requests retry HTTP 429
+and 503 up to three times inside the run timeout; an exhausted daily quota still fails.
+Unsupported requests should produce explicit refusal; model adherence is a live evaluation target. Missing
 execution results, invented citation IDs, and wrong structured numbers fail report
 validation. The finalizer gives a tool-free correction agent one attempt with
 canonical results, retrieved evidence, the previous review, and explicit feedback.
