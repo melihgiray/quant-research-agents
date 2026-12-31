@@ -1,6 +1,6 @@
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
 
 class StrictModel(BaseModel):
@@ -48,10 +48,13 @@ class Plan(StrictModel):
 
     @model_validator(mode="before")
     @classmethod
-    def ignore_refused_config(cls, data):
+    def replace_invalid_refused_config(cls, data):
         """A refusal runs nothing, so impossible requested values must not block it."""
         if isinstance(data, dict) and data.get("decision") == "refuse":
-            return {**data, "config": {}}
+            try:
+                ExperimentConfig.model_validate(data.get("config"))
+            except ValidationError:
+                return {**data, "config": {}}
         return data
 
 
