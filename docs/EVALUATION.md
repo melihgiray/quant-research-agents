@@ -95,6 +95,12 @@ Differences that remain, and belong in any interpretation:
   `set_model_response` tool for its review. The multi-agent planner and reviewer have no
   tools and get schema-constrained output. On local models this can favor multi-agent, so
   read `invalid_output` failures before crediting the architecture.
+- **What each agent is told.** Until the second local check, only the single agent saw the
+  allowed parameter ranges and its output schema, through its tool definitions. The
+  coordinator saw neither and refused a supported 20 bps request. Both designs now get
+  ranges generated from the validator, and agents without tools see their schema. This
+  was changed after a development case, before any held-out task had run, but it does
+  state the rules that `h05`, `h08` and `h10` test.
 - **Shared call limit.** Both get 16 calls by default, which leaves the multi-agent graph
   less room for retries.
 

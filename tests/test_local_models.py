@@ -221,3 +221,17 @@ def test_both_architectures_can_refuse_without_limitations(ollama, tmp_path):
     result = json.loads(asyncio.run(evaluate(path, tmp_path)).read_text())
     assert [entry["automated_pass"] for entry in result["results"]] == [True, True], result
     assert len(ollama["requests"]) == 2
+
+
+def test_every_deciding_agent_is_told_the_same_ranges_and_its_output_shape(ollama, cases, tmp_path):
+    asyncio.run(evaluate(cases, tmp_path))
+    ranges = "- cost_bps: 0 to 100, default 5"
+    planners = 0
+    for request in ollama["requests"]:
+        prompt = "\n".join(m["content"] for m in request["messages"] if m["role"] == "system")
+        assert ranges in prompt
+        if request.get("format"):
+            planners += 1
+            shown = json.loads(prompt.split("matching this schema: ")[1].splitlines()[0])
+            assert shown["properties"].keys() == request["format"]["properties"].keys()
+    assert planners == 2

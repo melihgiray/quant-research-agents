@@ -42,6 +42,12 @@ def reviewer_instruction(context):
     )
 
 
+def with_schema(instruction, shape: str):
+    if callable(instruction):
+        return lambda context: instruction(context) + shape
+    return instruction + shape
+
+
 class FinalizeReport(BaseAgent):
     service: Any
     repair_enabled: bool = True
@@ -137,6 +143,13 @@ def build_agent(
     )
 
     def llm(role, instruction, tools=None, schema=None, output_key=None):
+        if schema and not tools:
+            # Ollama constrains the reply to the schema without showing it to the model.
+            # The single agent already sees its schema as a tool definition.
+            shape = "\nReply with JSON matching this schema: " + json.dumps(
+                schema.model_json_schema()
+            )
+            instruction = with_schema(instruction, shape)
         return LlmAgent(
             name=role,
             model=model_factory(role) if model_factory else model or build_model(selected_model()),
