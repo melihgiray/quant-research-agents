@@ -37,6 +37,12 @@ def reply(request):
     tools = {tool["function"]["name"] for tool in request.get("tools") or []}
     system = "\n".join(m["content"] for m in request["messages"] if m["role"] == "system")
     results = [json.loads(m["content"]) for m in request["messages"] if m["role"] == "tool"]
+    if "Refuse this." in json.dumps(request["messages"]):
+        body = {"status": "refused", "summary": "Unsupported.", "citations": [], "claims": []}
+        if "record_plan" not in tools:
+            body = {"decision": "refuse", "reason": "Unsupported.", "config": CONFIG}
+            return {"content": json.dumps({**body, "research_query": "scope"})}
+        return {"content": json.dumps({**body, "limitations": []})}
 
     def call(name, arguments):
         return {"content": "", "tool_calls": [{"function": {"name": name, "arguments": arguments}}]}
@@ -104,6 +110,9 @@ def ollama(monkeypatch):
                 self.send(200, {"capabilities": ["completion", "tools"], "model_info": {}})
                 return
             state["requests"].append(request)
+            if "maxLength" in json.dumps(request.get("format") or {}):
+                self.send(400, {"error": "failed to parse grammar"})
+                return
             if state["break_after"] is not None and len(state["requests"]) > state["break_after"]:
                 self.send(503, {"error": "stopped"})
                 return
@@ -203,3 +212,12 @@ def test_failures_are_classified_without_their_text():
     assert failure_details(TimeoutError())["category"] == "limit"
     assert failure_details(LlmCallsLimitExceededError("x"))["category"] == "limit"
     assert failure_details(RuntimeError("x"))["category"] == "harness"
+
+
+def test_both_architectures_can_refuse_without_limitations(ollama, tmp_path):
+    path = tmp_path / "cases.json"
+    case = {"id": "scope", "prompt": "Refuse this.", "expected_status": "refused"}
+    path.write_text(json.dumps([case]))
+    result = json.loads(asyncio.run(evaluate(path, tmp_path)).read_text())
+    assert [entry["automated_pass"] for entry in result["results"]] == [True, True], result
+    assert len(ollama["requests"]) == 2

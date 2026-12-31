@@ -140,7 +140,7 @@ def test_false_model_claim_fails_after_one_repair_without_publishing_report(
 
 
 @pytest.mark.parametrize("architecture", ["single", "multi"])
-@pytest.mark.parametrize("mistake", ["number", "citation"])
+@pytest.mark.parametrize("mistake", ["number", "citation", "limitations"])
 def test_review_repair_uses_feedback_and_preserves_experiment(
     tmp_path, monkeypatch, architecture, mistake
 ):
@@ -159,6 +159,8 @@ def test_review_repair_uses_feedback_and_preserves_experiment(
                     review = json.loads(response.content.parts[0].text)
                     if mistake == "number":
                         review["claims"][0]["value"] += 9
+                    elif mistake == "limitations":
+                        review["limitations"] = []
                     else:
                         review["citations"] = ["made-up-reference"]
                     response.content.parts[0].text = json.dumps(review)
@@ -180,7 +182,11 @@ def test_review_repair_uses_feedback_and_preserves_experiment(
     assert "VALIDATION_FEEDBACK_JSON:" in repair_instructions[0]
     assert "PREVIOUS_REVIEW_JSON:" in repair_instructions[0]
     assert "EXPERIMENT_JSON:" in repair_instructions[0]
-    expected = "unsupported numerical claim" if mistake == "number" else "retrieved evidence IDs"
+    expected = {
+        "number": "unsupported numerical claim",
+        "citation": "retrieved evidence IDs",
+        "limitations": "at least one limitation",
+    }[mistake]
     assert expected in repair_instructions[0]
     report = json.loads((tmp_path / "runs" / result["run_id"] / "report/report.json").read_text())
     validate_review(

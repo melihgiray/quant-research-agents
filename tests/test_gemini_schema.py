@@ -12,6 +12,17 @@ def test_output_schemas_omit_the_field_gemini_rejects(schema):
     assert "additionalProperties" not in json.dumps(schema.model_json_schema())
 
 
+@pytest.mark.parametrize("schema", [Plan, Review])
+def test_output_schemas_omit_length_limits_that_break_local_grammars(schema):
+    assert "maxLength" not in json.dumps(schema.model_json_schema())
+
+
+def test_length_limits_still_apply_to_responses():
+    plan = {"decision": "refuse", "reason": "x" * 2001, "config": {}, "research_query": "q"}
+    with pytest.raises(ValidationError):
+        Plan.model_validate(plan)
+
+
 def test_unknown_plan_fields_are_still_rejected():
     plan = {"decision": "refuse", "reason": "x", "config": {}, "research_query": "q"}
     Plan.model_validate(plan)
