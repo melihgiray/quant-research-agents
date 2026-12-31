@@ -67,7 +67,7 @@ def verify_payload(payload: dict, index: EvidenceIndex | None = None) -> dict:
         digest = content_digest(document)
         if digest != item.get("content_sha256") or digest != known[identifier]["content_sha256"]:
             raise ValueError("evidence content fingerprint does not match the current corpus")
-    validate_review(report.review, report.experiment, report.evidence)
+    validate_review(report.review, report.experiment, report.evidence, report.macro_context)
     manifest = report.experiment["manifest"]
     if manifest.get("synthetic") is not True:
         raise ValueError("offline replay supports only the bundled synthetic fixture")
@@ -81,10 +81,11 @@ def verify_payload(payload: dict, index: EvidenceIndex | None = None) -> dict:
         "experiment_id": replay["experiment_id"],
         "checks": [
             "structured numerical claims",
+            "numbers and real-data claims in prose",
             "current corpus content",
             "synthetic replay within numerical tolerance",
         ],
-        "limits": "Does not authenticate the author, prove retrieval occurred, validate external macro context, or verify free-form prose and citation entailment.",
+        "limits": "Does not authenticate the author, prove retrieval occurred, validate external macro context, or check qualitative statements, spelled-out numbers, citation entailment, and the Markdown or HTML copies.",
     }
 
 

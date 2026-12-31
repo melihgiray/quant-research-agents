@@ -12,8 +12,9 @@ the tools, data, report schemas, and deterministic checks.
 4. `experiment.py`: deterministic calculations and provenance.
 5. `store.py`: parameterized SQL, portable SQLite/PostgreSQL persistence.
 6. `retrieval.py`: BM25 evidence retrieval over attributed local notes.
-7. `reporting.py`: numerical verification and inert HTML/Markdown/JSON exports.
-8. `runtime.py`: isolated sessions, bounds, traces, and provider usage metadata.
+7. `prose.py`: rule-based checks on numbers and real-data claims in model prose.
+8. `reporting.py`: numerical verification and inert HTML/Markdown/JSON exports.
+9. `runtime.py`: isolated sessions, bounds, traces, and provider usage metadata.
 
 ## Why these choices
 
@@ -55,7 +56,26 @@ Only review-validation errors are retryable; inconsistent stored metrics, I/O er
 and malformed output rejected before finalization by the SDK fail directly.
 A second invalid review fails the run without a report. Both initial
 architectures use this same optional correction step and record its usage. The
-report's free-form prose is not covered by numerical validation.
+report's qualitative prose is not validated.
+
+## Prose checks
+
+- **Reject what cannot be traced.** Looking only for contradictions would need every
+  number to be tied to a metric first, and a missed link would let an invented number
+  through. Here a missed link causes a rejection, which the correction step can repair.
+  The cost is false rejections of correct sentences.
+- **Rules instead of a model judge.** Verification must run offline and give the same
+  answer each time, and a judge can make the same mistakes as the model it grades. Rules
+  miss paraphrase, so a judge could later be added as an advisory score, not a gate.
+- **Removing numbers from prose** (or filling them from templates) would be stronger, but
+  would change the report contract. The reviewer is instead told to prefer words.
+- **One gate for saving and verifying.** Only cited notes can justify a number because
+  saved reports keep only those. Otherwise a report could be saved and then fail `verify`.
+- **Lenient attribution.** A variant mismatch is reported only when the wording is
+  close and unambiguous. Unclear wording passes if the value itself is real.
+- **Negation is scoped to a clause**, following the NegEx approach for clinical text.
+  Phrases such as "not only" do not count as negation. Unusual sentence structure can
+  still defeat it in either direction.
 
 Development evaluations create a separate SQLite database per case, architecture,
 and trial. They shuffle the schedule using a recorded seed, snapshot the cases and

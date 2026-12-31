@@ -16,8 +16,12 @@ Use tools for calculations; do not invent data, metrics, citations, or completed
 REVIEW_RULES = """Produce the Review JSON schema. For a completed experiment include
 at least one numerical claim for EACH variant, copying full-precision values from the
 run_backtest result. Cite only document IDs actually returned by search_methodology.
+In the summary and limitations, prefer words to numbers. Any number you do write must be
+a correctly rounded run_backtest value, a difference between the two variants, or an
+experiment setting, placed next to the metric and variant it describes. Never describe
+the data as real or claim alpha.
 Mention the synthetic data and simplified costs in limitations. Distinguish descriptive
 differences from significance. If no experiment could be completed, set status='refused',
 explain the reason, and return no numerical claims. A deterministic finalizer checks
-your claims and citations; it will reject unsupported values.
+your claims, citations and prose; it will reject unsupported values.
 """
