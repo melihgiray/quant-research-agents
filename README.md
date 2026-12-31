@@ -36,10 +36,11 @@ Experiments are stored in `workspace/experiments.sqlite3` by default. Repeating
 the same configuration does not duplicate its experiment record.
 
 Run `quant-agents verify path/to/report.json` to check a saved report offline.
-It checks structured claims and cited evidence against the bundled methodology notes,
-then replays the synthetic experiment. For a registered corpus, supply its fingerprint
-with `--corpus-id`. It cannot authenticate the author, prove that
-retrieval occurred, validate external context, or verify the interpretation's prose.
+It checks structured claims, numbers in the prose, and cited evidence against the
+bundled methodology notes, then replays the synthetic experiment. For a registered
+corpus, supply its fingerprint with `--corpus-id`. It cannot authenticate the author,
+prove that retrieval occurred, validate external context, or judge qualitative
+statements. See [what is and is not checked](#what-report-verification-checks).
 
 ```sh
 quant-agents demo --architecture single
@@ -113,8 +114,8 @@ flowchart LR
 
 The ADK 2 graph uses `Workflow` with explicit edges. Four `LlmAgent` nodes
 coordinate through session state. A deterministic finalizer recomputes metrics
-from saved returns, checks both variants’ numerical claims, and accepts only
-retrieved citation IDs before writing a report. Invalid numerical claims or citation
+from saved returns, checks both variants’ numerical claims and the prose, and accepts only
+retrieved citation IDs before writing a report. Invalid claims, prose or citation
 IDs get one correction attempt with validation feedback and canonical evidence. The correction
 agent has no tools and cannot change the experiment. A second invalid review fails
 the run without publishing a report. Stored-data integrity errors and malformed
@@ -127,6 +128,34 @@ to it by the same check as the multi-agent graph. See
 [what the comparison controls for](docs/EVALUATION.md#is-single-versus-multi-a-fair-comparison). Both architectures use the same
 optional correction step, which is recorded separately in run metadata.
 
+## What report verification checks
+
+The same checks run before a report is saved and again in `quant-agents verify`.
+They read the reviewer's summary and limitations using fixed rules, not a model.
+
+| Checked | Rule |
+|---|---|
+| Structured claims | Must equal metrics recomputed from the stored returns |
+| Numbers written as digits | Must match a computed metric, a difference between variants, an experiment setting, or a number in a cited note. Anything else is rejected |
+| Metric and variant | A true value attached to the wrong metric or variant is rejected when the sentence names it nearby |
+| Rounding | Correct rounding passes if it stays within 10% of the value: 0.5859 may be 0.59 or 0.6, not 0.58 or 1 |
+| Real-data claims | On a synthetic run, asserting real market data, named markets or tickers, or alpha is rejected. Disclaimers such as "not real ETF prices" pass |
+
+| Not checked | Example that still passes |
+|---|---|
+| Comparisons without a number | "The baseline had the higher Sharpe" when it did not |
+| Direction of a difference | "Higher by 0.069" when it was lower by 0.069 |
+| Magnitudes in words | "Tripled the Sharpe". Only forms such as "three point two" and "five percent" are read as numbers |
+| Distant attribution | "The Sharpe ratio of the baseline, at 0.586" when that is the other variant's value |
+| Other qualitative claims | "Statistically significant", "ready for institutional capital" |
+| Citation support | Whether a cited note backs the sentence |
+| Markdown and HTML copies | `verify` reads only the JSON file |
+
+`tests/test_prose.py` pins the first five gaps so that this list stays accurate.
+Rejecting every untraceable number also rejects some correct sentences, such as the
+shorthand "252/21 formation window". The rate on live Gemini output is unknown because
+no live run has been recorded.
+
 ## What is implemented
 
 | Capability | First milestone |
@@ -137,7 +166,7 @@ optional correction step, which is recorded separately in run metadata.
 | SQL | SQLite default and an optional PostgreSQL adapter; parameterized queries and idempotent writes |
 | External API | FRED context with bounded retries, timeouts, and sanitized errors |
 | Execution | Two momentum variants using attributed code from quant-research-system |
-| Verification | Numerical checks, citation-ID checks, trace export, tests, and CI on pull requests |
+| Verification | Numerical checks on claims and prose, citation-ID checks, trace export, tests, and CI on pull requests |
 | Evaluation | Eight development cases, isolated databases, shuffled order, repeated trials and failure artifacts; no live scores reported yet |
 
 Retrieval is deliberately small in this release. The trained hybrid retriever from
@@ -204,7 +233,7 @@ cost remain `null`, never zero. See [evaluation protocol](docs/EVALUATION.md).
 - The synthetic prices and simplified execution model demonstrate engineering,
   not economic evidence. See [methodology](docs/METHODOLOGY.md).
 - Citation validation confirms source IDs were retrieved. It does not prove that
-  a source supports every sentence. Free-form interpretation remains model output.
+  a source supports every sentence. Qualitative interpretation remains unchecked model output.
 - Live Gemini behavior and live FRED access require credentials and have not been
   verified in this initial implementation. FRED failure paths use mocked HTTP tests.
 - Full hybrid retrieval, a bundled market-data feed, the original walk-forward engine,

@@ -37,5 +37,5 @@ funding and fees. Entry costs are included in the shared post-warmup scoring win
 
 Metrics are descriptive. No parameter search, walk-forward inference, confidence
 interval, or significance claim is made. The finalizer recomputes headline metrics
-from stored returns and validates the reviewer’s structured claims against them.
-It does not independently certify the trading simulator or the model’s prose.
+from stored returns and validates the reviewer’s structured claims and prose numbers
+against them. It does not certify the trading simulator or qualitative statements.

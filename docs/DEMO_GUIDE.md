@@ -34,7 +34,7 @@ provenance fields to identify the code, corpus and dependencies behind the resul
 3. **Retrieval:** `retrieval.py` implements BM25 over five attributed notes.
    `evidence.py` validates IDs and references and fingerprints content. These checks
    do not turn document text into trusted instructions or prove citation entailment.
-4. **Verification:** the finalizer checks typed claims before saving. An optional
+4. **Verification:** the finalizer checks typed claims and prose numbers before saving. An optional
    correction agent gets one attempt without execution tools. `verification.py`
    can independently compare a saved artifact to a fresh synthetic replay.
 5. **Reproducibility:** SQL writes are idempotent; each invocation has its own trace
@@ -53,8 +53,9 @@ quant-agents --workspace PATH_TO_RUN_WORKSPACE compare LEFT_ID RIGHT_ID
 pytest -q
 ```
 
-The verification command checks known evidence content and synthetic replay; it
-cannot establish who authored a report or whether its prose is factually supported.
+The verification command checks known evidence content, numbers and real-data claims in
+the prose, and synthetic replay. It cannot establish who authored a report or whether its
+qualitative statements are supported.
 Comparison refuses mismatched datasets, engine versions and scoring windows.
 
 ## Move from scripted execution to model evidence
