@@ -80,10 +80,11 @@ to 16 model calls and 180 seconds; these are execution bounds, not a dollar budg
 Live requests use your provider account and may incur charges.
 
 The CLI accepts `--max-llm-calls` (1–64), `--timeout-seconds` (1–600), and
-`--no-review-repair` on `run`, `demo`, and `evaluate`. Defaults remain
+`--no-review-repair` and `--no-plan-guard` on `run`, `demo`, and `evaluate`. Defaults remain
 16 calls, 180 seconds and one possible correction. Every run records the selected
 settings. Disabling correction provides an ablation without changing the tools
-or the final numerical checks.
+or the final numerical checks. Disabling the plan guard lets either architecture run a
+backtest that differs from its recorded plan, and counts how often that happens.
 
 For the ADK development interface, run from the repository root:
 
@@ -101,7 +102,8 @@ in the CLI; the SQL experiment records and exported artifacts persist.
 ```mermaid
 flowchart LR
     U[Research request] --> P[Coordinator: typed plan]
-    P --> R[Researcher: retrieve evidence]
+    P -->|Refuse| X[Recorded refusal]
+    P -->|Execute| R[Researcher: retrieve evidence]
     R --> A[Analyst: SQL history and backtest]
     A --> V[Reviewer: typed claims and citations]
     V --> G[Python validation]
@@ -121,7 +123,9 @@ output rejected by the SDK are not eligible for this correction step.
 
 The single-agent baseline uses the same retrieval, SQL, experiment, and validation
 tools. It combines planning, execution, and review in one agent so the development
-evaluation can compare orchestration choices. Both architectures use the same
+evaluation can compare orchestration choices. It records a plan through a tool and is held
+to it by the same check as the multi-agent graph. See
+[what the comparison controls for](docs/EVALUATION.md#is-single-versus-multi-a-fair-comparison). Both architectures use the same
 optional correction step, which is recorded separately in run metadata.
 
 ## What report verification checks
@@ -162,7 +166,7 @@ no live run has been recorded.
 | SQL | SQLite default and an optional PostgreSQL adapter; parameterized queries and idempotent writes |
 | External API | FRED context with bounded retries, timeouts, and sanitized errors |
 | Execution | Two momentum variants using attributed code from quant-research-system |
-| Verification | Numerical checks on claims and prose, citation-ID checks, trace export, tests and a CI template |
+| Verification | Numerical checks on claims and prose, citation-ID checks, trace export, tests, and CI on pull requests |
 | Evaluation | Eight development cases, isolated databases, shuffled order, repeated trials and failure artifacts; no live scores reported yet |
 
 Retrieval is deliberately small in this release. The trained hybrid retriever from
@@ -185,11 +189,20 @@ quant-agents demo
 
 The Compose database is local development only and binds to localhost. Set
 `TEST_POSTGRES_URL` to a disposable database to run the PostgreSQL integration test.
-The [CI template](docs/ci.example.yml) provisions a PostgreSQL service for that test.
-It is not enabled yet: the publishing connection lacks GitHub's workflow permission.
-To enable it, copy the template to `.github/workflows/ci.yml` and commit it using a
-connection with that permission. The local test suite skips PostgreSQL if no test
-database is configured.
+The local test suite skips it if no test database is configured.
+
+## Continuous integration
+
+[CI](.github/workflows/ci.yml) runs on pull requests and on pushes to `main`:
+
+- **lint**: `ruff check` and `ruff format --check`.
+- **adk + postgres**: the main test suite, the PostgreSQL integration test against a
+  PostgreSQL 16 service (the job fails if that test is skipped), and the offline demo.
+- **crewai**: the CrewAI tests in their own environment, because CrewAI and ADK need
+  incompatible `google-genai` versions.
+
+CI uses no API keys and makes no live model calls. A green check shows that the code
+and the scripted workflows behave as expected; it says nothing about live model quality.
 
 Set `FRED_API_KEY` in `.env` to enable `fetch_macro_context`. The allowed series
 are `VIXCLS`, `DGS10`, and `FEDFUNDS`. Current observations provide optional report

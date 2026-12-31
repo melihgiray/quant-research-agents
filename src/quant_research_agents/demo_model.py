@@ -52,6 +52,14 @@ class ScriptedDemoModel(BaseLlm):
                 ("run_backtest", config.model_dump()),
             ],
             "single_analyst": [
+                (
+                    "record_plan",
+                    {
+                        **config.model_dump(),
+                        "research_query": "momentum volatility execution costs",
+                        "reason": "Fixed scripted integration demonstration.",
+                    },
+                ),
                 ("search_methodology", {"query": "momentum volatility execution costs"}),
                 ("list_experiments", {"limit": 5}),
                 ("run_backtest", config.model_dump()),

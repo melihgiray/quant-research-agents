@@ -6,11 +6,20 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 class StrictModel(BaseModel):
     model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
 
+    @classmethod
+    def __get_pydantic_json_schema__(cls, core_schema, handler):
+        # The Gemini Developer API rejects additionalProperties in response_schema.
+        # Unknown fields are still rejected when the response is validated.
+        schema = handler(core_schema)
+        handler.resolve_ref_schema(schema).pop("additionalProperties", None)
+        return schema
+
 
 class RunLimits(StrictModel):
     max_llm_calls: int = Field(default=16, ge=1, le=64, strict=True)
     timeout_seconds: float = Field(default=180, ge=1, le=600)
     review_repair: bool = Field(default=True, strict=True)
+    plan_guard: bool = Field(default=True, strict=True)
 
 
 class ExperimentConfig(StrictModel):
