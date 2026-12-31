@@ -79,10 +79,11 @@ to 16 model calls and 180 seconds; these are execution bounds, not a dollar budg
 Live requests use your provider account and may incur charges.
 
 The CLI accepts `--max-llm-calls` (1–64), `--timeout-seconds` (1–600), and
-`--no-review-repair` on `run`, `demo`, and `evaluate`. Defaults remain
+`--no-review-repair` and `--no-plan-guard` on `run`, `demo`, and `evaluate`. Defaults remain
 16 calls, 180 seconds and one possible correction. Every run records the selected
 settings. Disabling correction provides an ablation without changing the tools
-or the final numerical checks.
+or the final numerical checks. Disabling the plan guard lets either architecture run a
+backtest that differs from its recorded plan, and counts how often that happens.
 
 For the ADK development interface, run from the repository root:
 
@@ -100,7 +101,8 @@ in the CLI; the SQL experiment records and exported artifacts persist.
 ```mermaid
 flowchart LR
     U[Research request] --> P[Coordinator: typed plan]
-    P --> R[Researcher: retrieve evidence]
+    P -->|Refuse| X[Recorded refusal]
+    P -->|Execute| R[Researcher: retrieve evidence]
     R --> A[Analyst: SQL history and backtest]
     A --> V[Reviewer: typed claims and citations]
     V --> G[Python validation]
@@ -120,7 +122,9 @@ output rejected by the SDK are not eligible for this correction step.
 
 The single-agent baseline uses the same retrieval, SQL, experiment, and validation
 tools. It combines planning, execution, and review in one agent so the development
-evaluation can compare orchestration choices. Both architectures use the same
+evaluation can compare orchestration choices. It records a plan through a tool and is held
+to it by the same check as the multi-agent graph. See
+[what the comparison controls for](docs/EVALUATION.md#is-single-versus-multi-a-fair-comparison). Both architectures use the same
 optional correction step, which is recorded separately in run metadata.
 
 ## What is implemented
